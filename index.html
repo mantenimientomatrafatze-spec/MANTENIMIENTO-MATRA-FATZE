@@ -169,6 +169,7 @@ const FAM = {liviano:'Vehículo liviano', pesado:'Vehículo pesado', autoelevado
 const OPTS = {BRM:[['B','Bien'],['R','Regular'],['M','Mal']], BM:[['B','Bien'],['M','Mal']], BRMNA:[['B','Bien'],['R','Regular'],['M','Mal'],['NA','N/A']], DOC:[['V','Vigente'],['X','Vencido'],['N','No posee']]};
 const LBL = {B:'Bien',R:'Regular',M:'Mal',NA:'N/A',V:'Vigente',X:'Vencido',N:'No posee'};
 const GRAV = {alta:'Grave', media:'Importante', baja:'Leve'};
+const gravLbl = c => c.origen && c.origen !== 'reporte' ? (c.grav === 'alta' ? 'Mal · no usar' : 'Regular · precaución') : GRAV[c.grav];
 const TIPOS = ['Mecánica','Eléctrica','Hidráulica','Neumática','Seguridad','Neumáticos','Luces','Otro'];
 const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 
@@ -251,11 +252,11 @@ function eqState(e){
   if (isVeh(e)){ const w = weekChecks(); checkDue = !w.rows.find(r => r.e.id === e.id).done; }
   const color = (fuera || svcBad) ? 'rojo' : (oc.length || over || svc.length || checkDue) ? 'amarillo' : 'verde';
   let head = 'En condiciones';
-  if (fuera) head = 'NO USAR: tiene un correctivo grave abierto';
+  if (fuera) head = 'NO USAR: tiene un ítem en Mal o una falla grave sin reparar';
   else if (svcBad) head = 'NO USAR: service de seguridad vencido';
   else if (over) head = 'Preventivo vencido';
   else if (checkDue) head = 'Falta el check-list de esta semana';
-  else if (oc.length) head = oc.length + ' correctivo(s) abierto(s)';
+  else if (oc.length) head = 'Usar con precaución: ' + oc.length + ' desvío(s) pendiente(s)';
   else if (svc.length) head = svcText(svc[0], e);
   else if (prevs.some(p => p.scheduled && !p.done)) head = 'Preventivo del mes pendiente';
   return {color, head, oc, prevs, checkDue};
@@ -436,7 +437,7 @@ function corCard(c){
   const e = eqById(c.equipo), st = corStatus(c), cl = S.cie[c.id];
   const closing = V.tf && V.tf.t === 'close' && V.tf.id === c.id;
   return `<article class="card ${c.grav === 'alta' ? 'l-bad' : c.grav === 'media' ? 'l-warn' : 'l-ok'}">
-    <div class="row"><b>${e ? empBadge(e) + ' ' : ''}${esc(e ? e.name : c.equipo)} · ${esc(c.origen === 'reporte' ? (c.tipo || 'Correctivo') : (c.item || c.tipo || 'Correctivo'))}</b><span class="chip ${c.grav === 'alta' ? 'bad' : c.grav === 'media' ? 'warn' : 'ok'}">${esc(GRAV[c.grav]||'')}</span></div>
+    <div class="row"><b>${e ? empBadge(e) + ' ' : ''}${esc(e ? e.name : c.equipo)} · ${esc(c.origen === 'reporte' ? (c.tipo || 'Correctivo') : (c.item || c.tipo || 'Correctivo'))}</b><span class="chip ${c.grav === 'alta' ? 'bad' : c.grav === 'media' ? 'warn' : 'ok'}">${esc(gravLbl(c)||'')}</span></div>
     <p class="small muted">${fdt(c.at)} · ${esc(who(c.by))}${c.origen && c.origen !== 'reporte' ? ' · salió del ' + (c.origen === 'checklist' ? 'check-list' : 'preventivo') : ''}</p>
     ${c.desc ? `<p>${esc(c.desc)}</p>` : ''}
     ${galHtml(S.fotos.filter(f => f.correctivo === c.id))}
@@ -559,7 +560,7 @@ function formDesv(){
   const out = [];
   for (const it of formItems()){
     let v = it.e === 'NUM' ? numState(it, F.val[it.k]) : (F.ans[it.k] ?? defVal(it));
-    if (['R','M','X','N'].includes(v)){ const grav = it.e === 'DOC' || (v === 'M' && it.g) ? 'alta' : v === 'R' ? 'baja' : 'media'; out.push({it, v, grav}); }
+    if (['R','M','X','N'].includes(v)){ const grav = v === 'R' ? 'media' : 'alta'; out.push({it, v, grav}); }
   }
   return out;
 }
@@ -582,7 +583,8 @@ function updateForm(){
   const d = formDesv(), g = d.filter(x => x.grav === 'alta');
   const hs = document.getElementById('h-sum');
   hs.className = g.length ? 'hint bad' : 'hint';
-  hs.textContent = d.length ? `${d.length} ítem(s) no están bien: se va a abrir un correctivo por cada uno.` + (g.length ? ` ${g.length} es grave (${g.map(x => x.it.t).join(', ')}): el equipo no se puede usar${F.motivo === 'viaje' ? ' ni salir de viaje' : ''}. Avisá al supervisor.` : '') : 'Todo bien.';
+  const rg = d.filter(x => x.grav !== 'alta');
+  hs.textContent = d.length ? `${d.length} ítem(s) con desvío: se abre un correctivo por cada uno y se avisa al supervisor por mail.` + (g.length ? ` En MAL (${g.map(x => x.it.t).join(', ')}): el equipo NO se puede usar${F.motivo === 'viaje' ? ' ni salir de viaje' : ''}.` : '') + (rg.length ? ` En REGULAR (${rg.map(x => x.it.t).join(', ')}): se puede usar con precaución.` : '') : 'Todo bien.';
   btn.disabled = !ok || F.busy || readOnly();
   btn.textContent = F.busy ? 'Guardando…' : ok ? (F.kind === 'prev' ? 'Guardar preventivo' : 'Guardar check-list') : why;
 }
@@ -603,6 +605,7 @@ async function sendForm(){
         desc: `${x.it.s && x.it.s !== 'Rutina' ? x.it.s + ' > ' : ''}${x.it.t}: ${x.it.e === 'NUM' ? (F.val[x.it.k] + (x.it.u ? ' ' + x.it.u : '') + ' (fuera de rango)') : LBL[x.v]}${rec.obs ? '. Obs.: ' + rec.obs : ''}`.slice(0, 600), reparado:false});
       for (const f of (F.fotos[x.it.k] || [])) queueFoto(f.data, {equipo:e.id, registro:ref.id, correctivo:cref.id, item:x.it.t, at});
     }
+    if (d.length) queueAviso({registro: ref.id});
     V.done = {fotos: d.reduce((n, x) => n + (F.fotos[x.it.k] || []).length, 0), kind:'reg', id:ref.id, rec:{...rec, id:ref.id}, graves:rec.graves, desv:d.length, viaje:F.motivo === 'viaje'};
     F = null; V.screen = 'done'; render(true); window.scrollTo({top:0});
   } catch(err){ F.busy = false; updateForm(); const el = document.getElementById('h-err'); if (el){ el.className = 'hint bad'; el.textContent = writeErr(err); } }
@@ -626,7 +629,7 @@ function renderCorForm(){
   ${F.reparado ? `<div class="field"><label for="c-trab">Trabajo realizado</label><textarea id="c-trab">${esc(F.trabajo)}</textarea></div><div class="field"><label for="c-rpu">Repuestos usados</label><input id="c-rpu" type="text" value="${esc(F.repuestos)}"></div><div class="field"><label for="c-hs">Horas de trabajo</label><input id="c-hs" type="number" inputmode="decimal" value="${esc(F.horas)}"></div>` : ''}
   <button class="btn big primary" id="b-send" data-act="send-cor">Guardar correctivo</button><div class="hint" id="h-err" role="alert"></div>`;
 }
-function guardBox(){ const ph = S.cfg.telefono; return `<div class="banner bad"><b>Falla grave: no uses el equipo.</b> Señalizalo con tarjeta roja y avisá ahora al supervisor.${ph ? `<div class="phone" style="margin-top:6px">${esc(ph)}</div>` : ''}</div>`; }
+function guardBox(){ const ph = S.cfg.telefono; return `<div class="banner bad"><b>Hay ítems en MAL: no uses el equipo.</b> Señalizalo con tarjeta roja y avisá ahora al supervisor.${ph ? `<div class="phone" style="margin-top:6px">${esc(ph)}</div>` : ''}</div>`; }
 function updateCor(){
   if (!F || V.screen !== 'cor') return; const btn = document.getElementById('b-send'); if (!btn) return;
   document.getElementById('c-grave').innerHTML = F.grav === 'alta' ? guardBox() : '';
@@ -642,6 +645,7 @@ async function sendCor(){
     const ref = await db.collection('correctivos').add(rec);
     for (const f of (F.fotos._ || [])) queueFoto(f.data, {equipo:e.id, correctivo:ref.id, item:rec.tipo, at:rec.at});
     const nf = (F.fotos._ || []).length;
+    queueAviso({correctivo: ref.id});
     V.done = {fotos:nf, kind:'cor', id:ref.id, rec:{...rec, id:ref.id}, graves: rec.grav === 'alta' && !rec.reparado ? 1 : 0};
     F = null; V.screen = 'done'; render(true); window.scrollTo({top:0});
   } catch(err){ F.busy = false; updateCor(); const el = document.getElementById('h-err'); if (el){ el.className = 'hint bad'; el.textContent = writeErr(err); } }
@@ -665,7 +669,7 @@ function renderDone(){
     ${d.desv ? `<p>Se abrieron ${d.desv} correctivo(s) para el taller.</p>` : ''}
     ${outbox.length ? '<p class="hint">Sin señal: quedó guardado en el celular y se envía solo cuando vuelva la conexión.</p>' : ''}
     ${d.fotos ? `<p>📷 ${d.fotos} foto(s) adjuntada(s).</p>` : ''}
-    ${bad ? guardBox() : ''}
+    ${bad ? guardBox() : d.desv ? '<div class="banner"><b>Se puede usar con precaución.</b> Hay ítems en Regular: el supervisor ya fue avisado por mail.</div>' : ''}
     ${d.rec && d.rec.tipo === 'preventivo' ? `<p>Avance de preventivos del mes: <b>${mp.pct}%</b> (${mp.done} de ${mp.total})${mp.finished ? ' · ¡terminados!' : ''}</p>` : ''}</div>
   <button class="btn primary" data-act="${d.kind === 'cor' ? 'pdf-cor' : 'pdf-reg'}" data-id="${esc(d.id)}">Descargar respaldo en PDF</button>
   <button class="btn big" data-act="home">Listo</button>`;
@@ -901,6 +905,7 @@ function applyData(d){
 }
 function saveOutbox(){ try { localStorage.setItem('outbox', JSON.stringify(outbox)); S.noStore = false; } catch(e){ S.noStore = true; } }
 function queueFoto(data, meta){ const id = uid(); S.fotos.push({id, ...meta, by:me, local:data}); outbox.push({action:'foto', id, data:data.split(',')[1], mime:'image/jpeg', meta:{...meta, by:me}}); saveOutbox(); flush(); }
+function queueAviso(meta){ outbox.push({action:'aviso', id: uid(), ...meta}); saveOutbox(); flush(); }
 async function fetchFoto(fileId){ const r = await fetch(API + (API.includes('?') ? '&' : '?') + 'action=foto&id=' + encodeURIComponent(fileId)); const j = await r.json(); if (!j.ok) throw new Error('foto'); return j.data; }
 async function call(body){
   if (!API) { const e = new Error('config'); throw e; }
