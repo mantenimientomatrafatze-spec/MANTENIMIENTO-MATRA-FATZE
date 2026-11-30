@@ -430,7 +430,7 @@ function events(eqId){
   return ev.sort((a,b) => a.at < b.at ? 1 : -1);
 }
 function delCtrl(col, id){
-  if (V.tf && V.tf.t === 'del' && V.tf.id === id) return `<div class="actions" style="margin-top:6px;align-items:center"><span class="small" style="color:var(--bad);font-weight:600">¿Borrar${col === 'registros' ? ' este registro con sus correctivos y fotos' : col === 'servicios' ? ' este service' : ' este correctivo'}? No se puede deshacer.</span><button class="btn sm danger" data-act="del-ok" data-col="${col}" data-id="${esc(id)}">Sí, borrar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div>`;
+  if (V.tf && V.tf.t === 'del' && V.tf.id === id) return `<div class="field" style="margin-top:6px;gap:6px"><span class="small" style="color:var(--bad);font-weight:600">¿Borrar${col === 'registros' ? ' este registro con sus correctivos y fotos' : col === 'servicios' ? ' este service' : ' este correctivo'}? No se puede deshacer. Para confirmar, escribí la clave de supervisor.</span><input id="del-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Clave de supervisor" style="max-width:220px">${V.tf.err ? `<span class="small" style="color:var(--bad)">${esc(V.tf.err)}</span>` : ''}<div class="actions"><button class="btn sm danger" data-act="del-ok" data-col="${col}" data-id="${esc(id)}">Borrar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></div>`;
   return ` <button class="link small" data-act="del" data-col="${col}" data-id="${esc(id)}" style="color:var(--bad)">Borrar</button>`;
 }
 function evHtml(x){
@@ -439,9 +439,9 @@ function evHtml(x){
   return h;
 }
 function planFromServices(q){ return S.serv.filter(v => v.equipo === q.equipo && (v.plan === q.id || (Array.isArray(v.trabajos) && PLAN_LINK.some(([k, ts]) => q.t.toLowerCase().includes(k) && v.trabajos.some(t => ts.includes(t.t)))))).sort((a,b) => (a.fecha || a.at) < (b.fecha || b.at) ? 1 : -1)[0] || null; }
-async function borrarReg(col, id){
+async function borrarReg(col, id, pin){
   const sv = col === 'servicios' ? S.serv.find(x => x.id === id) : null;
-  await call({action:'delete', col, id, pin:supPin});
+  await call({action:'delete', col, id, pin});
   if (col === 'registros'){ const cids = S.cor.filter(c => c.registro === id).map(c => c.id); S.reg = S.reg.filter(r => r.id !== id); S.cor = S.cor.filter(c => c.registro !== id); cids.forEach(c => delete S.cie[c]); S.fotos = S.fotos.filter(f => f.registro !== id && !cids.includes(f.correctivo)); return 'Registro borrado, con sus correctivos y fotos.'; }
   if (col === 'correctivos'){ S.cor = S.cor.filter(c => c.id !== id); delete S.cie[id]; S.fotos = S.fotos.filter(f => f.correctivo !== id); return 'Correctivo borrado.'; }
   S.serv = S.serv.filter(x => x.id !== id); S.fotos = S.fotos.filter(f => f.servicio !== id);
@@ -929,8 +929,12 @@ document.addEventListener('click', ev => {
   if (a === 'confirm-close'){ const trabajo = document.getElementById('t-trab').value.trim(), repuestos = document.getElementById('t-rep').value.trim(); if (!trabajo){ document.getElementById('t-trab').focus(); return; }
     db.doc('cierres/' + id).set({at:new Date().toISOString(), by:me, trabajo, repuestos}).then(() => { V.tf = null; flash('Correctivo cerrado. El equipo quedó liberado.'); }).catch(err => { V.tf = null; flash(writeErr(err), 'bad'); }); return; }
   if (a === 'del-foto'){ const k = b.dataset.k, i = Number(b.dataset.i); if (F && F.fotos[k]){ F.fotos[k].splice(i, 1); const th = document.getElementById('th-' + k); if (th) th.innerHTML = thumbsHtml(k); } return; }
-  if (a === 'del'){ V.tf = {t:'del', id, col:b.dataset.col}; render(true); return; }
-  if (a === 'del-ok'){ b.disabled = true; b.textContent = 'Borrando…'; borrarReg(b.dataset.col, id).then(m => { V.tf = null; flash(m); }).catch(err => { V.tf = null; flash(err && err.message === 'accion' ? 'Falta actualizar el código de Google (Implementar › Nueva versión) para poder borrar.' : writeErr(err), 'bad'); }); return; }
+  if (a === 'del'){ V.tf = {t:'del', id, col:b.dataset.col}; render(true); const t = document.getElementById('del-pin'); if (t) t.focus(); return; }
+  if (a === 'del-ok'){ const pin = (document.getElementById('del-pin') || {}).value || ''; if (!pin.trim()){ V.tf.err = 'Escribí la clave para borrar.'; render(true); const t = document.getElementById('del-pin'); if (t) t.focus(); return; }
+    b.disabled = true; b.textContent = 'Borrando…';
+    borrarReg(b.dataset.col, id, pin.trim()).then(m => { V.tf = null; flash(m); }).catch(err => {
+      if (err && err.code === 'invalid_argument'){ V.tf.err = 'Clave incorrecta: no se borró nada.'; render(true); const t = document.getElementById('del-pin'); if (t) t.focus(); return; }
+      V.tf = null; flash(err && err.message === 'accion' ? 'Falta actualizar el código de Google (Implementar › Nueva versión) para poder borrar.' : writeErr(err), 'bad'); }); return; }
   if (a === 'cancel-tf'){ if (V.tf && V.tf.t === 'svc') F = null; V.tf = null; render(true); return; }
   if (a === 'add-eq'){ V.tf = {t:'add'}; render(true); const t = document.getElementById('a-name'); if (t) t.focus(); return; }
   if (a === 'save-eq'){
