@@ -269,7 +269,7 @@ function eqState(e){
 function planRows(e){
   const cur = curReading(e) || 0, w = weeklyUse(e) || 0;
   return S.plan.filter(p => p.equipo === e.id).map(p => {
-    if (p.ultLectura == null && !p.ultFecha) return {p, s:{st:'sin', rem:null}};
+    if ((p.ultLectura == null || p.ultLectura === '') && !p.ultFecha) return {p, s:{st:'sin', rem:null}};
     const next = p.cada ? (p.ultLectura || 0) + p.cada : null; const rem = next != null ? next - cur : null;
     const thr = Math.max(p.aviso || 0, 2*w);
     let nd = null, days = null; if (p.meses && p.ultFecha){ nd = addMonths(new Date(p.ultFecha+'T12:00:00'), p.meses); days = Math.ceil((nd - Date.now())/864e5); }
@@ -429,7 +429,31 @@ function events(eqId){
   for (const s of S.serv) if (!eqId || s.equipo === eqId) ev.push({at:s.at, kind:'serv', r:s});
   return ev.sort((a,b) => a.at < b.at ? 1 : -1);
 }
+function delCtrl(col, id){
+  if (V.tf && V.tf.t === 'del' && V.tf.id === id) return `<div class="actions" style="margin-top:6px;align-items:center"><span class="small" style="color:var(--bad);font-weight:600">¿Borrar${col === 'registros' ? ' este registro con sus correctivos y fotos' : col === 'servicios' ? ' este service' : ' este correctivo'}? No se puede deshacer.</span><button class="btn sm danger" data-act="del-ok" data-col="${col}" data-id="${esc(id)}">Sí, borrar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div>`;
+  return ` <button class="link small" data-act="del" data-col="${col}" data-id="${esc(id)}" style="color:var(--bad)">Borrar</button>`;
+}
 function evHtml(x){
+  let h = evHtml0(x);
+  if (isSup() && x.kind !== 'cierre') h = h.replace(/<\/div>$/, delCtrl(x.kind === 'cor' ? 'correctivos' : x.kind === 'serv' ? 'servicios' : 'registros', x.r.id) + '</div>');
+  return h;
+}
+function planFromServices(q){ return S.serv.filter(v => v.equipo === q.equipo && (v.plan === q.id || (Array.isArray(v.trabajos) && PLAN_LINK.some(([k, ts]) => q.t.toLowerCase().includes(k) && v.trabajos.some(t => ts.includes(t.t)))))).sort((a,b) => (a.fecha || a.at) < (b.fecha || b.at) ? 1 : -1)[0] || null; }
+async function borrarReg(col, id){
+  const sv = col === 'servicios' ? S.serv.find(x => x.id === id) : null;
+  await call({action:'delete', col, id, pin:supPin});
+  if (col === 'registros'){ const cids = S.cor.filter(c => c.registro === id).map(c => c.id); S.reg = S.reg.filter(r => r.id !== id); S.cor = S.cor.filter(c => c.registro !== id); cids.forEach(c => delete S.cie[c]); S.fotos = S.fotos.filter(f => f.registro !== id && !cids.includes(f.correctivo)); return 'Registro borrado, con sus correctivos y fotos.'; }
+  if (col === 'correctivos'){ S.cor = S.cor.filter(c => c.id !== id); delete S.cie[id]; S.fotos = S.fotos.filter(f => f.correctivo !== id); return 'Correctivo borrado.'; }
+  S.serv = S.serv.filter(x => x.id !== id); S.fotos = S.fotos.filter(f => f.servicio !== id);
+  const fixed = [];
+  if (sv) for (const q of S.plan.filter(q => q.equipo === sv.equipo && (q.id === sv.plan || (Number(q.ultLectura) === Number(sv.lectura) && q.ultFecha === sv.fecha)))){
+    const prev = planFromServices(q);
+    await db.doc('plan/' + q.id).update({ultLectura: prev ? prev.lectura : '', ultFecha: prev ? (prev.fecha || prev.at.slice(0,10)) : '', avisado:''});
+    fixed.push(q.t);
+  }
+  return 'Service borrado' + (fixed.length ? '. Se corrigió el contador de: ' + fixed.join(', ') : '') + '.';
+}
+function evHtml0(x){
   const r = x.r, e = eqById(r.equipo), en = e ? e.name : r.equipo;
   if (x.kind === 'preventivo') return `<div class="ev ${r.desvios ? 'warn' : 'ok'}"><b>Preventivo ${esc((r.frecuencia||'').toLowerCase())} · ${esc(en)}</b><span class="small muted">${fdt(r.at)} · ${esc(who(r.by))} · ${r.desvios ? r.desvios + ' desvío(s)' : 'todo bien'}</span> <button class="link small" data-act="pdf-reg" data-id="${esc(r.id)}">PDF</button>${galHtml(S.fotos.filter(f => f.registro === r.id))}</div>`;
   if (x.kind === 'checklist') return `<div class="ev ${r.graves ? 'bad' : r.desvios ? 'warn' : 'ok'}"><b>Check-list ${r.motivo === 'viaje' ? 'de viaje' + (r.destino ? ' a ' + esc(r.destino) : '') : 'del lunes'} · ${esc(en)}</b><span class="small muted">${fdt(r.at)} · ${esc(who(r.by))}${r.lectura ? ' · ' + fmt(r.lectura) + (e && e.medidor === 'h' ? ' h' : ' km') : ''} · ${r.desvios ? r.desvios + ' desvío(s)' : 'todo bien'}</span> <button class="link small" data-act="pdf-reg" data-id="${esc(r.id)}">PDF</button>${galHtml(S.fotos.filter(f => f.registro === r.id))}</div>`;
@@ -451,7 +475,7 @@ function corCard(c){
     ${cl ? `<p class="small"><b>Cerrado</b> el ${fdt(cl.at)} por ${esc(who(cl.by))}: ${esc(cl.trabajo || '')}</p>` : ''}
     <p class="small">Estado: <b>${st === 'cerrado' ? 'Cerrado' : st === 'validar' ? 'Reparado, falta que el supervisor lo cierre' : 'Abierto'}</b></p>
     ${closing ? `<div class="field"><label for="t-trab">Trabajo realizado</label><textarea id="t-trab">${esc(c.trabajo || '')}</textarea><label for="t-rep">Repuestos</label><input id="t-rep" type="text" value="${esc(c.repuestos || '')}"><div class="actions"><button class="btn sm primary" data-act="confirm-close" data-id="${esc(c.id)}">Cerrar y liberar equipo</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></div>`
-      : `<div class="actions"><button class="btn sm" data-act="pdf-cor" data-id="${esc(c.id)}">PDF</button>${isSup() && st !== 'cerrado' ? `<button class="btn sm primary" data-act="close" data-id="${esc(c.id)}">Cerrar y liberar</button>` : ''}</div>`}
+      : `<div class="actions"><button class="btn sm" data-act="pdf-cor" data-id="${esc(c.id)}">PDF</button>${isSup() && st !== 'cerrado' ? `<button class="btn sm primary" data-act="close" data-id="${esc(c.id)}">Cerrar y liberar</button>` : ''}${isSup() ? delCtrl('correctivos', c.id) : ''}</div>`}
   </article>`;
 }
 function renderTablero(){
@@ -905,6 +929,8 @@ document.addEventListener('click', ev => {
   if (a === 'confirm-close'){ const trabajo = document.getElementById('t-trab').value.trim(), repuestos = document.getElementById('t-rep').value.trim(); if (!trabajo){ document.getElementById('t-trab').focus(); return; }
     db.doc('cierres/' + id).set({at:new Date().toISOString(), by:me, trabajo, repuestos}).then(() => { V.tf = null; flash('Correctivo cerrado. El equipo quedó liberado.'); }).catch(err => { V.tf = null; flash(writeErr(err), 'bad'); }); return; }
   if (a === 'del-foto'){ const k = b.dataset.k, i = Number(b.dataset.i); if (F && F.fotos[k]){ F.fotos[k].splice(i, 1); const th = document.getElementById('th-' + k); if (th) th.innerHTML = thumbsHtml(k); } return; }
+  if (a === 'del'){ V.tf = {t:'del', id, col:b.dataset.col}; render(true); return; }
+  if (a === 'del-ok'){ b.disabled = true; b.textContent = 'Borrando…'; borrarReg(b.dataset.col, id).then(m => { V.tf = null; flash(m); }).catch(err => { V.tf = null; flash(err && err.message === 'accion' ? 'Falta actualizar el código de Google (Implementar › Nueva versión) para poder borrar.' : writeErr(err), 'bad'); }); return; }
   if (a === 'cancel-tf'){ if (V.tf && V.tf.t === 'svc') F = null; V.tf = null; render(true); return; }
   if (a === 'add-eq'){ V.tf = {t:'add'}; render(true); const t = document.getElementById('a-name'); if (t) t.focus(); return; }
   if (a === 'save-eq'){
