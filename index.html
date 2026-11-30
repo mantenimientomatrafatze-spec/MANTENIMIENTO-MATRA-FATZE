@@ -734,6 +734,7 @@ function renderDone(){
     ${d.desv ? `<p>Se abrieron ${d.desv} correctivo(s) para el taller.</p>` : ''}
     ${outbox.length ? '<p class="hint">Sin señal: quedó guardado en el celular y se envía solo cuando vuelva la conexión.</p>' : ''}
     ${d.fotos ? `<p>📷 ${d.fotos} foto(s) adjuntada(s).</p>` : ''}
+    ${(() => { if (!e || !d.rec || d.rec.tipo !== 'checklist') return ''; const sv = planRows(e).filter(x => x.s.st === 'vencido' || x.s.st === 'proximo'); return sv.length ? `<div class="banner ${sv.some(x => x.s.st === 'vencido') ? 'bad' : ''}" style="text-align:left"><b>Ojo con los services:</b><br>${sv.map(x => esc(svcText(x, e))).join('<br>')}<br><span class="small">El supervisor ya fue avisado por mail.</span></div>` : ''; })()}
     ${bad ? guardBox() : d.desv ? '<div class="banner"><b>Se puede usar con precaución.</b> Hay ítems en Regular: el supervisor ya fue avisado por mail.</div>' : ''}
     ${d.rec && d.rec.tipo === 'preventivo' ? `<p>Avance de preventivos del mes: <b>${mp.pct}%</b> (${mp.done} de ${mp.total})${mp.finished ? ' · ¡terminados!' : ''}</p>` : ''}</div>
   <button class="btn primary" data-act="${d.kind === 'cor' ? 'pdf-cor' : 'pdf-reg'}" data-id="${esc(d.id)}">Descargar respaldo en PDF</button>
@@ -936,8 +937,8 @@ document.addEventListener('click', ev => {
     const fotos = (F && F.fotos.svc) || [];
     const linked = S.plan.filter(q => q.equipo === p.equipo && q.id !== p.id && PLAN_LINK.some(([k, ts]) => q.t.toLowerCase().includes(k) && ts.some(t2 => tf.sel[t2])));
     er.className = 'hint'; er.textContent = 'Guardando…';
-    db.collection('servicios').add(rec).then(ref => { fotos.forEach(f => queueFoto(f.data, {equipo:p.equipo, servicio:ref.id, item:'Service: ' + p.t, at:rec.at})); return db.doc('plan/' + p.id).update({ultLectura:l, ultFecha:d}); })
-      .then(async () => { for (const q of linked) await db.doc('plan/' + q.id).update({ultLectura:l, ultFecha:d}); })
+    db.collection('servicios').add(rec).then(ref => { fotos.forEach(f => queueFoto(f.data, {equipo:p.equipo, servicio:ref.id, item:'Service: ' + p.t, at:rec.at})); return db.doc('plan/' + p.id).update({ultLectura:l, ultFecha:d, avisado:''}); })
+      .then(async () => { for (const q of linked) await db.doc('plan/' + q.id).update({ultLectura:l, ultFecha:d, avisado:''}); })
       .then(() => { V.tf = null; F = null; flash('Service registrado' + (linked.length ? '. También se actualizó: ' + linked.map(q => q.t).join(', ') : '') + '.'); })
       .catch(err => { er.className = 'hint bad'; er.textContent = writeErr(err); }); return; }
   if (a === 'pdf-reg'){ withPdf(() => pdfReg(id)); return; }
