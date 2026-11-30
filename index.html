@@ -1,0 +1,1037 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b6e6e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mantenimiento">
+<title>Mantenimiento FATZE MATRA</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<script src="config.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="lib/qrcode.js"></script>
+<style>
+html{-webkit-text-size-adjust:100%} body{margin:0} [hidden]{display:none!important}
+:root{padding-bottom:env(safe-area-inset-bottom,0px)}
+/* Una columna tipo app de celular; el color siempre significa estado (verde hecho, ámbar pendiente, rojo vencido/grave) */
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --surface-2:#f5f7f9; --ink:#16202a; --muted:#5b6773; --line:#d3dae1;
+  --accent:#f2b705; --accent-ink:#1a1400; --brand:#0b6e6e; --fz:#1f3f8f; --mt:#9b1c3a; --cm:#4a5560;
+  --ok:#1d8048; --ok-bg:#e3f3ea; --warn:#b26a00; --warn-bg:#fdf0d9; --bad:#c62828; --bad-bg:#fbe5e5;
+  --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#11161b; --surface:#1a2129; --surface-2:#212a33; --ink:#e7ecf1; --muted:#9aa6b2; --line:#2d3843;
+  --accent:#f5c22b; --accent-ink:#1a1400; --brand:#3fb3b0; --fz:#7fa2f0; --mt:#ef7f9c; --cm:#a9b4bf;
+  --ok:#43b874; --ok-bg:#16301f; --warn:#e8a13a; --warn-bg:#33270f; --bad:#f0625f; --bad-bg:#3a1a1a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161b; --surface:#1a2129; --surface-2:#212a33; --ink:#e7ecf1; --muted:#9aa6b2; --line:#2d3843;
+  --accent:#f5c22b; --accent-ink:#1a1400; --brand:#3fb3b0; --fz:#7fa2f0; --mt:#ef7f9c; --cm:#a9b4bf;
+  --ok:#43b874; --ok-bg:#16301f; --warn:#e8a13a; --warn-bg:#33270f; --bad:#f0625f; --bad-bg:#3a1a1a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.4}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.in{max-width:640px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-block:10px}
+.brand{font-family:var(--display);font-weight:700;font-size:21px;text-transform:uppercase;letter-spacing:.02em;display:flex;gap:8px;align-items:center;min-width:0}
+.brand i{width:10px;height:22px;background:repeating-linear-gradient(-45deg,var(--accent) 0 5px,var(--ink) 5px 10px);border-radius:2px;flex:none}
+.role{font:600 13px var(--body);padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);white-space:nowrap;cursor:pointer;color:var(--ink)}
+.role.sup{background:var(--brand);border-color:var(--brand);color:#fff}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}
+.tabs button{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 15px var(--body);padding:8px 14px;border-radius:999px;cursor:pointer}
+.tabs button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.tabs .n{font-family:var(--mono);margin-left:5px}
+main.in{padding-block:16px 56px;display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{font-family:var(--display);font-weight:700;margin:0;text-wrap:balance}
+h1{font-size:30px;line-height:1.05}
+h2{font-size:20px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+h3{font-size:20px}
+p{margin:0}
+.muted{color:var(--muted)} .small{font-size:14px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.banner{border-radius:12px;padding:12px 14px;font-size:15px;background:var(--warn-bg);border:1px solid var(--warn)}
+.banner.bad{background:var(--bad-bg);border-color:var(--bad)} .banner.ok{background:var(--ok-bg);border-color:var(--ok)}
+button,select,input,textarea{font-family:var(--body)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;border-radius:14px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font:700 18px var(--body);cursor:pointer;padding:10px 16px;text-align:center;text-decoration:none}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.big{min-height:76px;font-size:21px;font-family:var(--display);text-transform:uppercase;letter-spacing:.03em}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
+.btn.sm{min-height:40px;font-size:15px;width:auto;border-radius:10px;padding:6px 12px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.link{background:none;border:0;color:var(--ink);font:600 16px var(--body);text-decoration:underline;cursor:pointer;padding:4px 0;align-self:flex-start;text-align:left}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card.l-bad{border-left:6px solid var(--bad)} .card.l-warn{border-left:6px solid var(--warn)} .card.l-ok{border-left:6px solid var(--ok)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.row>*{min-width:0}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.list{display:flex;flex-direction:column;gap:10px}
+.empty{background:var(--surface);border:2px dashed var(--line);border-radius:14px;padding:16px;color:var(--muted)}
+.dot{width:16px;height:16px;border-radius:50%;flex:none;display:inline-block}
+.dot.verde{background:var(--ok)} .dot.amarillo{background:var(--warn)} .dot.rojo{background:var(--bad)}
+.chip{display:inline-block;font:600 12px var(--body);text-transform:uppercase;letter-spacing:.05em;padding:3px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.emp{display:inline-block;font:700 11px var(--body);letter-spacing:.06em;padding:2px 7px;border-radius:5px;color:#fff;vertical-align:middle;white-space:nowrap}
+.emp.FATZE{background:var(--fz)} .emp.MATRA{background:var(--mt)} .emp.COMUN{background:var(--cm)}
+.kpi .emp{color:#fff}
+.svc-list{display:flex;flex-direction:column;gap:6px}
+.svc-it{border:2px solid var(--line);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
+.svc-it.on{border-color:var(--ok);background:var(--ok-bg)}
+.svc-chk{display:flex;gap:10px;align-items:center;background:none;border:0;font:600 16px var(--body);color:var(--ink);cursor:pointer;text-align:left;padding:4px 2px}
+.svc-chk .box{flex:none;width:24px;height:24px;border:2px solid var(--ink);border-radius:6px;display:grid;place-items:center;font-weight:700}
+.fotos{display:none;flex-wrap:wrap;gap:8px;align-items:center}
+.q.r .fotos,.q.m .fotos,.fotos.on{display:flex}
+.fotobtn{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:6px 12px;border-radius:10px;border:2px dashed var(--ink);background:var(--surface);color:var(--ink);font:600 15px var(--body);cursor:pointer}
+.thumbs,.gal{display:flex;gap:6px;flex-wrap:wrap}
+.thumb{position:relative;width:64px;height:64px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--surface-2)}
+.thumb img,.gal img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb button{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font:700 14px var(--body);cursor:pointer;line-height:1}
+.gal a,.gal span{display:block;width:72px;height:72px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--surface-2)}
+.empf{display:flex;gap:6px;flex-wrap:wrap}
+.empf button{border:2px solid var(--line);background:var(--surface);color:var(--ink);font:600 14px var(--body);padding:6px 12px;border-radius:999px;cursor:pointer}
+.empf button[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--surface)}
+.chip.ok{color:var(--ok)} .chip.warn{color:var(--warn)} .chip.bad{color:var(--bad)} .chip.neutral{color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.kpi b{font-family:var(--display);font-size:34px;line-height:1}
+.kpi span{font-size:14px;color:var(--muted)}
+.prog{height:12px;background:var(--surface-2);border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--ok);border-radius:999px}
+.prog.big{height:18px}
+.tiles{display:grid;gap:8px}
+.tile{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;color:var(--ink)}
+.tile b{font-family:var(--display);font-size:21px;display:block;line-height:1.05}
+.tile .sub{font-size:14px;color:var(--muted)}
+.task{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;color:var(--ink);text-align:left;width:100%}
+.task b{display:block;font-size:17px}
+.task .sub{font-size:14px;color:var(--muted)}
+.task.over{border-left:6px solid var(--bad)} .task.due{border-left:6px solid var(--warn)}
+.sec{display:flex;flex-direction:column;gap:8px}
+.q{background:var(--surface);border:2px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.q.r{border-color:var(--warn);background:var(--warn-bg)} .q.m{border-color:var(--bad);background:var(--bad-bg)}
+.q-t b{display:block;font-size:17px;font-weight:600} .q-t span{display:block;font-size:14px;color:var(--muted)}
+.q-t .seg{color:var(--bad);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.opts{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:6px}
+.opts button{min-height:46px;border-radius:10px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font:600 15px var(--body);cursor:pointer;padding:4px}
+.opts button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.q.r .opts button[aria-pressed="true"]{background:var(--warn);border-color:var(--warn);color:#fff}
+.q.m .opts button[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:#fff}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-weight:700}
+input[type=number],input[type=text],input[type=tel],input[type=date],textarea,select{width:100%;font:500 17px var(--body);padding:11px 13px;border-radius:12px;border:2px solid var(--line);background:var(--surface);color:var(--ink)}
+.big-in{font-family:var(--mono)!important;font-size:26px!important;font-weight:600!important}
+textarea{min-height:84px;resize:vertical}
+.hint{font-size:14px;color:var(--muted)} .hint.bad{color:var(--bad);font-weight:600}
+.choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.choice button{min-height:54px;border-radius:12px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font:700 16px var(--body);cursor:pointer;padding:8px}
+.choice button[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--surface-2)}
+.choice button.g-alta[aria-pressed="true"]{border-color:var(--bad);background:var(--bad-bg);box-shadow:none}
+.choice button.g-media[aria-pressed="true"]{border-color:var(--warn);background:var(--warn-bg);box-shadow:none}
+.choice button.g-baja[aria-pressed="true"]{border-color:var(--ok);background:var(--ok-bg);box-shadow:none}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line)}
+.tbl td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.scroll{overflow-x:auto}
+.timeline{display:flex;flex-direction:column;gap:0;border-left:2px solid var(--line);margin-left:6px}
+.ev{position:relative;padding:0 0 14px 16px}
+.ev::before{content:"";position:absolute;left:-7px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--muted)}
+.ev.ok::before{background:var(--ok)} .ev.warn::before{background:var(--warn)} .ev.bad::before{background:var(--bad)}
+.ev b{display:block}
+.qrbox{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:center}
+.qrbox svg{width:96px;height:96px;background:#fff;border-radius:6px;padding:4px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px}
+.kv dt{color:var(--muted)} .kv dd{margin:0}
+.phone{font-family:var(--mono);font-size:24px;font-weight:600;user-select:all}
+.done{text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center;padding-top:12px}
+.tick{width:72px;height:72px;border-radius:50%;background:var(--ok);display:grid;place-items:center}
+.tick.bad{background:var(--bad)}
+.note{font-size:13px;color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.btn,.tile,.task{transition:transform .08s}.btn:active,.tile:active,.task:active{transform:scale(.985)}}
+</style>
+</head>
+<body>
+
+<header class="top"><div class="in">
+  <div class="bar"><div class="brand"><i></i><span>Mantenimiento</span></div><button type="button" class="role" id="role" data-act="perfil">Mi perfil</button></div>
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+</div></header>
+<main class="in" id="main"><p class="muted">Cargando equipos…</p></main>
+
+<script>
+(function(){
+const ROUT = {"VEHÍCULO LIVIANO":{"form":"FZMT-MAN-P-01-F-03","items":[{"s":"Condiciones del vehículo","k":"higiene","t":"Higiene y condiciones generales de limpieza","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Condiciones del vehículo","k":"combustible","t":"Porcentaje de combustible","e":"NUM","f":"Lunes y viajes +60 km","a":"Viaje: mínimo 50 %","mn":0.0,"mx":100.0,"u":"%"},{"s":"Condiciones del vehículo","k":"aceite","t":"Nivel de aceite","e":"BRM","f":"Lunes y viajes +60 km","a":"Ideal: a un 80 % entre mínimo y máximo"},{"s":"Condiciones del vehículo","k":"refrigerante","t":"Nivel de líquido refrigerante","e":"BRM","f":"Lunes y viajes +60 km","a":"Ideal: mitad entre mínimo y máximo"},{"s":"Condiciones del vehículo","k":"liq_frenos","t":"Nivel de líquido de frenos","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Neumáticos","k":"presion","t":"Presión de neumáticos","e":"NUM","f":"Lunes y viajes +60 km","a":"Ideal 35 psi (liviano). Verificar con el fabricante según la carga.","u":"psi"},{"s":"Neumáticos","k":"neu_del","t":"Delanteros","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Neumáticos","k":"neu_tras","t":"Traseros","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Parabrisas","k":"parabrisas","t":"Estado de parabrisas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Parabrisas","k":"limpia","t":"Limpiaparabrisas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"altas","t":"Altas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"bajas","t":"Bajas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"retroceso","t":"Luz de retroceso","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"giro_der","t":"Luces de giro derecha","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"giro_izq","t":"Luces de giro izquierda","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"balizas","t":"Balizas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"freno_luz","t":"Luces de freno","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Rueda de auxilio y bocina","k":"auxilio","t":"Estado de rueda de auxilio","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Rueda de auxilio y bocina","k":"bocina","t":"Bocina","e":"BM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"carroceria","t":"Estado de la carrocería","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"ventanillas","t":"Ventanillas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"levanta","t":"Levanta cristal / ventanillas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"espejos","t":"Espejos laterales","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Estructura general (carrocería y elementos)","k":"retrovisor","t":"Espejo retrovisor (interno)","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"freno_mano","t":"Freno de mano","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Estructura general (carrocería y elementos)","k":"aire","t":"Aire acondicionado / calefacción","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"frenos","t":"Frenos de servicio","e":"BRM","f":"Lunes y viajes +60 km","a":"Frena parejo, sin ruidos ni pedal largo","g":1},{"s":"Estructura general (carrocería y elementos)","k":"cinturones","t":"Cinturones de seguridad","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Elementos de seguridad","k":"extintor","t":"Extintor","e":"BRM","f":"Lunes y viajes +60 km","a":"Con carga vigente y precinto","g":1},{"s":"Elementos de seguridad","k":"baliza_chaleco","t":"Baliza reglamentaria y chaleco","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Elementos de seguridad","k":"gato","t":"Gato hidráulico y llave de rueda","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Elementos de seguridad","k":"botiquin","t":"Botiquín de primeros auxilios","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Documentación","k":"cedula","t":"Cédula / permiso de conducción","e":"DOC","f":"Lunes y viajes +60 km","g":1},{"s":"Documentación","k":"seguro","t":"Seguro","e":"DOC","f":"Lunes y viajes +60 km","g":1},{"s":"Documentación","k":"vtv","t":"VTV","e":"DOC","f":"Lunes y viajes +60 km","g":1}]},"VEHÍCULO PESADO":{"form":"FZMT-MAN-P-01-F-03","items":[{"s":"Condiciones del vehículo","k":"higiene","t":"Higiene y condiciones generales de limpieza","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Condiciones del vehículo","k":"combustible","t":"Porcentaje de combustible","e":"NUM","f":"Lunes y viajes +60 km","a":"Viaje: mínimo 50 %","mn":0.0,"mx":100.0,"u":"%"},{"s":"Condiciones del vehículo","k":"aceite","t":"Nivel de aceite","e":"BRM","f":"Lunes y viajes +60 km","a":"Ideal: a un 80 % entre mínimo y máximo"},{"s":"Condiciones del vehículo","k":"refrigerante","t":"Nivel de líquido refrigerante","e":"BRM","f":"Lunes y viajes +60 km","a":"Ideal: mitad entre mínimo y máximo"},{"s":"Condiciones del vehículo","k":"liq_frenos","t":"Nivel de líquido de frenos","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Neumáticos","k":"presion","t":"Presión de neumáticos","e":"NUM","f":"Lunes y viajes +60 km","a":"Ideal 100 a 120 psi (camión). Verificar con el fabricante según la carga.","u":"psi"},{"s":"Neumáticos","k":"neu_del","t":"Delanteros","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Neumáticos","k":"neu_tras","t":"Traseros","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Parabrisas","k":"parabrisas","t":"Estado de parabrisas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Parabrisas","k":"limpia","t":"Limpiaparabrisas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"altas","t":"Altas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"bajas","t":"Bajas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"retroceso","t":"Luz de retroceso","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"giro_der","t":"Luces de giro derecha","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"giro_izq","t":"Luces de giro izquierda","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"balizas","t":"Balizas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Luces","k":"freno_luz","t":"Luces de freno","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Rueda de auxilio y bocina","k":"auxilio","t":"Estado de rueda de auxilio","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Rueda de auxilio y bocina","k":"bocina","t":"Bocina","e":"BM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"carroceria","t":"Estado de la carrocería","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"ventanillas","t":"Ventanillas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"levanta","t":"Levanta cristal / ventanillas","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"espejos","t":"Espejos laterales","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Estructura general (carrocería y elementos)","k":"retrovisor","t":"Espejo retrovisor (interno)","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"freno_mano","t":"Freno de mano","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Estructura general (carrocería y elementos)","k":"aire","t":"Aire acondicionado / calefacción","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Estructura general (carrocería y elementos)","k":"frenos","t":"Frenos de servicio","e":"BRM","f":"Lunes y viajes +60 km","a":"Frena parejo, sin ruidos ni pedal largo","g":1},{"s":"Estructura general (carrocería y elementos)","k":"cinturones","t":"Cinturones de seguridad","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Elementos de seguridad","k":"extintor","t":"Extintor","e":"BRM","f":"Lunes y viajes +60 km","a":"Con carga vigente y precinto","g":1},{"s":"Elementos de seguridad","k":"baliza_chaleco","t":"Baliza reglamentaria y chaleco","e":"BRM","f":"Lunes y viajes +60 km","g":1},{"s":"Elementos de seguridad","k":"gato","t":"Gato hidráulico y llave de rueda","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Elementos de seguridad","k":"botiquin","t":"Botiquín de primeros auxilios","e":"BRM","f":"Lunes y viajes +60 km"},{"s":"Documentación","k":"cedula","t":"Cédula / permiso de conducción","e":"DOC","f":"Lunes y viajes +60 km","g":1},{"s":"Documentación","k":"seguro","t":"Seguro","e":"DOC","f":"Lunes y viajes +60 km","g":1},{"s":"Documentación","k":"vtv","t":"VTV / RTO","e":"DOC","f":"Lunes y viajes +60 km","g":1}]},"AUTOELEVADOR":{"form":"(propuesta, sin formulario actual)","items":[{"s":"Niveles","k":"aceite","t":"Aceite de motor","e":"BRM","f":"Lunes"},{"s":"Niveles","k":"hidraulico","t":"Aceite hidráulico","e":"BRM","f":"Lunes"},{"s":"Niveles","k":"refrigerante","t":"Refrigerante","e":"BRM","f":"Lunes"},{"s":"Neumáticos","k":"neumaticos","t":"Estado de neumáticos","e":"BRM","f":"Lunes","a":"Desgaste y daños","g":1},{"s":"Frenos","k":"frenos","t":"Freno de servicio","e":"BRM","f":"Lunes","g":1},{"s":"Frenos","k":"freno_est","t":"Freno de estacionamiento","e":"BRM","f":"Lunes","g":1},{"s":"Luces y alarmas","k":"luces","t":"Luces","e":"BRM","f":"Lunes"},{"s":"Luces y alarmas","k":"baliza","t":"Baliza","e":"BRM","f":"Lunes"},{"s":"Luces y alarmas","k":"alarma","t":"Alarma de retroceso","e":"BRM","f":"Lunes","g":1},{"s":"Luces y alarmas","k":"bocina","t":"Bocina","e":"BRM","f":"Lunes"},{"s":"Mástil y horquillas","k":"horquillas","t":"Horquillas","e":"BRM","f":"Lunes","a":"Sin fisuras ni desgaste","g":1},{"s":"Mástil y horquillas","k":"cadenas","t":"Cadenas","e":"BRM","f":"Lunes","g":1},{"s":"Mástil y horquillas","k":"mastil","t":"Mástil","e":"BRM","f":"Lunes"},{"s":"Mástil y horquillas","k":"perdidas","t":"Pérdidas hidráulicas","e":"BRM","f":"Lunes","a":"Mangueras, cilindros, piso"},{"s":"Seguridad","k":"cinturon","t":"Cinturón de seguridad","e":"BRM","f":"Lunes","g":1},{"s":"Seguridad","k":"extintor","t":"Extintor","e":"BRM","f":"Lunes","g":1},{"s":"Seguridad","k":"techo","t":"Protector de techo","e":"BRM","f":"Lunes","g":1},{"s":"Documentación","k":"habil_equipo","t":"Habilitación del equipo","e":"DOC","f":"Lunes","g":1},{"s":"Documentación","k":"habil_operador","t":"Habilitación del operador","e":"DOC","f":"Lunes","g":1}]},"PRENSA":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Rutina","k":"aceite","t":"Nivel de aceite por encima del indicador de nivel.","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"tuercas","t":"Ajuste de tuercas inferiores: las marcas indicadoras de las dos tuercas tienen que estar alineadas.","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"perdidas","t":"Inspección visual de ausencia de pérdidas de fluidos.","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"botoneras","t":"Funcionamiento de Botoneras: ascenso y descenso al presionarlos. Verificación de funcionamiento de Pare de Emergencia.","e":"BRM","f":"Mensual","g":1},{"s":"Rutina","k":"cables","t":"Inspección visual de cables: sin desgastes y/o roturas.","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"resistencias","t":"Consumo de resistencias: el valor de los amperímetros debe ser igual al del tester.","e":"BRM","f":"Mensual"}]},"HORNOS":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Rutina","k":"tablero","t":"Puerta de tablero cerrada.","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"sensor","t":"Sensor de temperatura sin daños visibles.","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"sensor_med","t":"Sensor de temperatura midiendo correctamente: medir en paralelo con instrumento patrón.","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"cableado","t":"Cableado de sensores sin daños visibles.","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"tierra","t":"Puesta a tierra conectado.","e":"BRM","f":"Mensual","g":1},{"s":"Rutina","k":"contrapesos","t":"Contrapesos soldados y abulonados.","e":"BRM","f":"Mensual","g":1},{"s":"Rutina","k":"cadenas","t":"Cadenas sin roturas.","e":"BRM","f":"Mensual","g":1}]},"COMP-LECHO":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Rutina","k":"aceite","t":"Nivel de aceite (más de la mitad)","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"filtro","t":"Filtro de aire limpio","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"presion","t":"Presión de trabajo de compresor de 3.5 a 5 bar","e":"NUM","f":"Mensual","mn":3.5,"mx":5.0,"u":"bar"},{"s":"Rutina","k":"purga","t":"Test de purga automática (abre 8 segundos)","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"correa","t":"Correa sin desgaste visible","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"pedal","t":"Pedal en funcionamiento","e":"BRM","f":"Mensual"}]},"FOSFATO":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Mensual","k":"timbre","t":"Timbre seteado en 10 min","e":"BRM","f":"Mensual"},{"s":"Mensual","k":"malacate","t":"Botones de malacate funcionan: activación del malacate para verificar el funcionamiento.","e":"BRM","f":"Mensual"},{"s":"Mensual","k":"cable","t":"Inspección visual de cable acerado de malacate: sin hebras rotas, con lubricación.","e":"BRM","f":"Mensual","g":1},{"s":"Mensual","k":"aislante","t":"Protección de cañería de recirculación: verificar que el aislante esté cubriendo completamente la cañería del quemador.","e":"BRM","f":"Mensual"},{"s":"Trimestral","k":"quemador","t":"Limpieza de quemador con aire comprimido y cepillo. Verificar funcionamiento y salida de llama azul.","e":"BRM","f":"Trimestral"}]},"SIERRA":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Rutina","k":"angulo","t":"Verificar angulo de cortes.","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"rodamientos","t":"Control de rodamientos: verificar que no tengan movimiento (moverlo manualmente).","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"virutas","t":"Retirar virutas de la bandeja de liquido refrigerante.","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"emergencia","t":"Funcionamiento de pare de emergencia.","e":"BRM","f":"Mensual","g":1},{"s":"Rutina","k":"aletas","t":"Verificar visualmente que las aletas del motor esten libres de obstrucciones.","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"corriente","t":"Consumo de corriente de motor \u003c3.55A (medir fases con pinza amperometrica)","e":"NUM","f":"Mensual","mx":3.55,"u":"A"},{"s":"Rutina","k":"poleas","t":"Poleas internas libres de virutas","e":"BRM","f":"Mensual"}]},"ROBOT":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Rutina","k":"cero","t":"El robot mantiene su punto cero (chequear con programa \"Posición Puntas\" en puntas soldadas a la mesa del mismo)","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"limpio","t":"Robot limpio","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"filtro","t":"Filtro de aire limpio","e":"BRM","f":"Mensual"},{"s":"Rutina","k":"emergencias","t":"Todos los paros de emergencia en funcionamiento.","e":"BRM","f":"Mensual","g":1}]},"LÁSER":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Mensual","k":"boquilla","t":"Boquilla/Capacitivo. Libre de golpes y suciedades. Retirar y revisar visualmente.","e":"BRM","f":"Mensual"},{"s":"Mensual","k":"guias_t","t":"Guias Transversales - Fig.1: Limpiar las guías lineales con un paño limpio y seco. Todos los patines de la máquina se lubrican automáticamente.","e":"BRM","f":"Mensual"},{"s":"Mensual","k":"grasa","t":"Verificación del nivel de grasa de lubricación Automática. Inspeccione visualmente el cartucho de grasa de lubricación, Min 5%.","e":"BRM","f":"Mensual"},{"s":"Mensual","k":"chiller","t":"Chiller/Nivel Agua - Fig.3. Controle que el nivel del agua del enfriador se encuentre al 100%. Revise el estado de conservación y ausencia de pérdidas de mangueras.","e":"BRM","f":"Mensual"},{"s":"Mensual","k":"lentes","t":"Cabezal Laser/Lentes/Centrado. Revise lentes en el cabezal del láser para ver si tienen rayones o depósitos de humo. Limpiar con alcohol y hisopos especiales.","e":"BRM","f":"Mensual"},{"s":"Mensual","k":"guias_l","t":"Guias longitudinales: Abra las cubiertas negras acordeón y verifique que las guías estén realmente lubricadas. Inspeccion visual. Avisar de no estar lubricadas.","e":"BRM","f":"Mensual"},{"s":"Mensual","k":"apa","t":"Verificar APA, recalibrar de ser necesario.","e":"BRM","f":"Mensual","a":"APA: la máquina mide 3 puntos para ubicar la chapa antes de cortar."},{"s":"Bimestral","k":"tornillo","t":"Tornillo a bolas recirculantes - Eje Z (Vertical). Quitar la cubierta y limpiar con un paño limpio y seco el tornillo a bolas, eje vertical.","e":"BRM","f":"Bimestral"},{"s":"Anual","k":"gases","t":"Control Circuito de Gases. Control visual de todo el circuito de gases con esponja con detergente o detector de fugas.","e":"BRM","f":"Anual","g":1},{"s":"Anual","k":"refrigeracion","t":"Limpieza de sistema de refrigeración con ácido cítrico, según procedimiento del fabricante.","e":"BRM","f":"Anual"}]},"SOLDADORA MANUAL":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Alimentación y equipo","k":"cable_alim","t":"Cable de alimentación y ficha: sin cortes, empalmes ni partes quemadas. Prensacable firme.","e":"BRM","f":"Mensual","g":1},{"s":"Alimentación y equipo","k":"interruptor","t":"Interruptor de encendido y perillas de regulación funcionando.","e":"BRM","f":"Mensual"},{"s":"Alimentación y equipo","k":"carcasa","t":"Carcasa cerrada: sin tornillos faltantes ni golpes que dejen partes internas expuestas.","e":"BRM","f":"Mensual"},{"s":"Alimentación y equipo","k":"ventilador","t":"Ventilador funcionando y rejillas de ventilación libres de polvo.","e":"BRM","f":"Mensual"},{"s":"Circuito de soldadura","k":"cables_sold","t":"Cables de soldadura y de masa: aislación sin daños, sin empalmes, terminales ajustados.","e":"BRM","f":"Mensual","g":1},{"s":"Circuito de soldadura","k":"pinza","t":"Pinza portaelectrodo / torcha: aislación sana, sin partes sueltas ni recalentadas.","e":"BRM","f":"Mensual"},{"s":"Circuito de soldadura","k":"masa","t":"Pinza de masa: resorte firme y mordaza con buen contacto.","e":"BRM","f":"Mensual"},{"s":"Solo MIG/MAG (alambre y gas)","k":"alimentador","t":"Alimentador de alambre: rodillos limpios y sin desgaste. El alambre avanza sin trabas.","e":"BRMNA","f":"Mensual"},{"s":"Solo MIG/MAG (alambre y gas)","k":"tobera","t":"Boquilla y tobera limpias, sin acumulación de salpicaduras.","e":"BRMNA","f":"Mensual"},{"s":"Solo MIG/MAG (alambre y gas)","k":"gas","t":"Regulador, manguera y conexiones de gas sin pérdidas (probar con agua jabonosa).","e":"BRMNA","f":"Mensual","g":1},{"s":"Seguridad","k":"tierra","t":"Puesta a tierra de la carcasa conectada.","e":"BRM","f":"Mensual","g":1},{"s":"Seguridad","k":"cilindro","t":"Cilindro de gas amarrado con cadena y con capuchón cuando no se usa (solo MIG/MAG).","e":"BRMNA","f":"Mensual","g":1},{"s":"Semestral (personal eléctrico, equipo desenergizado)","k":"interna","t":"Limpieza interna con aire seco y ajuste de bornes de potencia.","e":"BRM","f":"Semestral"}]},"PRENSA DE PIE":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Lubricación/Hidráulica, inspección visual","k":"aceite","t":"Nivel de Aceite en bomba manual.","e":"BRM","f":"Mensual"},{"s":"Lubricación/Hidráulica, inspección visual","k":"bomba","t":"Sistema Hidraulico(Bomba)/Mangueras sin fugas","e":"BRM","f":"Mensual"},{"s":"Lubricación/Hidráulica, inspección visual","k":"piston","t":"Chequeo de Piston/resorte: sin fugas, correcta alineación","e":"BRM","f":"Mensual"},{"s":"Estructura","k":"pernos","t":"Pernos, tornillos y cuñas, estado de conservación","e":"BRM","f":"Mensual"},{"s":"Estructura","k":"precision","t":"Precision, calibración de Nivel/posición del pistón: estado de conservación, nivel","e":"BRM","f":"Mensual"},{"s":"Estructura","k":"mesa","t":"Posiciones/Estado de Mesa de trabajo","e":"BRM","f":"Mensual"},{"s":"Estructura","k":"soportes","t":"Chequeo de pernos soportes de mesa","e":"BRM","f":"Mensual"},{"s":"Seguridad","k":"alivio","t":"Valvulas de Alivio de presión, presencia y funcionamiento","e":"BRM","f":"Mensual","g":1},{"s":"Seguridad","k":"manometro","t":"Chequeo de Manometro, presencia y funcionamiento","e":"BRM","f":"Mensual","g":1}]},"SOLDADORA MATRA":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Alimentación y equipo","k":"cable_alim","t":"Cable de alimentación y ficha: sin cortes, empalmes ni partes quemadas. Prensacable firme.","e":"BRM","f":"Mensual","g":1},{"s":"Alimentación y equipo","k":"interruptor","t":"Interruptor de encendido y perillas de regulación funcionando.","e":"BRM","f":"Mensual"},{"s":"Alimentación y equipo","k":"carcasa","t":"Carcasa cerrada: sin tornillos faltantes ni golpes que dejen partes internas expuestas.","e":"BRM","f":"Mensual"},{"s":"Alimentación y equipo","k":"ventilador","t":"Ventilador funcionando y rejillas de ventilación libres de polvo.","e":"BRM","f":"Mensual"},{"s":"Circuito de soldadura","k":"cables_sold","t":"Cables de soldadura y de masa: aislación sin daños, sin empalmes, terminales ajustados.","e":"BRM","f":"Mensual","g":1},{"s":"Circuito de soldadura","k":"pinza","t":"Pinza portaelectrodo / torcha: aislación sana, sin partes sueltas ni recalentadas.","e":"BRM","f":"Mensual"},{"s":"Circuito de soldadura","k":"masa","t":"Pinza de masa: resorte firme y mordaza con buen contacto.","e":"BRM","f":"Mensual"},{"s":"Solo MIG/MAG (alambre y gas)","k":"alimentador","t":"Alimentador de alambre: rodillos limpios y sin desgaste. El alambre avanza sin trabas.","e":"BRMNA","f":"Mensual"},{"s":"Solo MIG/MAG (alambre y gas)","k":"tobera","t":"Boquilla y tobera limpias, sin acumulación de salpicaduras.","e":"BRMNA","f":"Mensual"},{"s":"Solo MIG/MAG (alambre y gas)","k":"gas","t":"Regulador, manguera y conexiones de gas sin pérdidas (probar con agua jabonosa).","e":"BRMNA","f":"Mensual","g":1},{"s":"Seguridad","k":"tierra","t":"Puesta a tierra de la carcasa conectada.","e":"BRM","f":"Mensual","g":1},{"s":"Seguridad","k":"cilindro","t":"Cilindro de gas amarrado con cadena y con capuchón cuando no se usa (solo MIG/MAG).","e":"BRMNA","f":"Mensual","g":1},{"s":"Semestral (personal eléctrico, equipo desenergizado)","k":"interna","t":"Limpieza interna con aire seco y ajuste de bornes de potencia.","e":"BRM","f":"Semestral"}]},"COMPRESOR MATRA":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Compresor y accesorios","k":"limpieza","t":"Estado de limpieza general","e":"BRM","f":"Mensual"},{"s":"Compresor y accesorios","k":"aceite","t":"Nivel de Aceite","e":"BRM","f":"Mensual"},{"s":"Compresor y accesorios","k":"filtro","t":"Filtro de Aire - Limpio/Sucio","e":"BRM","f":"Mensual"},{"s":"Compresor y accesorios","k":"correas","t":"Correas - Chequear Tensión","e":"BRM","f":"Mensual"},{"s":"Compresor y accesorios","k":"purgador","t":"Purgador de deposito aire comprimido","e":"BRM","f":"Mensual"},{"s":"Compresor y accesorios","k":"manometros","t":"Estado de Manometros: presencia y funcionamiento","e":"BRM","f":"Mensual","g":1},{"s":"Compresor y accesorios","k":"valvulas","t":"Estado de Valvulas: Antiretorno, Purga","e":"BRM","f":"Mensual"},{"s":"Compresor y accesorios","k":"perdidas","t":"Ausencia de pérdidas de Aceite","e":"BRM","f":"Mensual"},{"s":"Seguridad","k":"valv_seg","t":"Válvulas de seguridad: Funcionamiento (calibración anual: ver Vencimientos)","e":"BRM","f":"Mensual","g":1},{"s":"Seguridad","k":"ph","t":"Vigencia de los ensayos de aparatos sometidos a presión (PH: ver Vencimientos)","e":"DOC","f":"Mensual","g":1}]},"BALANCEADORA":{"form":"FZMT-MAN-P-01-F-02","items":[{"s":"Estructura y montaje","k":"apoyo","t":"Máquina apoyada o anclada firme, sin vibraciones anormales al girar.","e":"BRM","f":"Mensual"},{"s":"Estructura y montaje","k":"eje","t":"Eje y brida de montaje limpios, sin golpes ni óxido.","e":"BRM","f":"Mensual"},{"s":"Estructura y montaje","k":"conos","t":"Conos de centrado, tuerca de fijación y adaptadores completos y sin desgaste.","e":"BRM","f":"Mensual"},{"s":"Funcionamiento","k":"panel","t":"Panel / display y teclas funcionando.","e":"BRM","f":"Mensual"},{"s":"Funcionamiento","k":"brazo","t":"Brazo medidor de distancia y diámetro funcionando (si tiene).","e":"BRMNA","f":"Mensual"},{"s":"Funcionamiento","k":"repetibilidad","t":"Prueba de repetibilidad: medir una pieza ya balanceada; debe indicar cero o estar dentro de la tolerancia.","e":"BRM","f":"Mensual"},{"s":"Seguridad","k":"capot","t":"Capot / guarda de protección: cierra bien y la máquina no arranca con la guarda abierta.","e":"BRM","f":"Mensual","g":1},{"s":"Seguridad","k":"freno","t":"Freno: la pieza se detiene al terminar el ciclo y al presionar STOP.","e":"BRM","f":"Mensual","g":1},{"s":"Seguridad","k":"cable","t":"Cable de alimentación sin daños y puesta a tierra conectada.","e":"BRM","f":"Mensual","g":1},{"s":"Trimestral","k":"calibracion","t":"Calibración con pieza o rotor patrón, según el manual del fabricante.","e":"BRM","f":"Trimestral"}]}};
+const APP_URL = location.origin + location.pathname.replace(/index\.html$/, '');
+const FM = {Mensual:1, Bimestral:2, Trimestral:3, Semestral:6, Anual:12};
+const FAM = {liviano:'Vehículo liviano', pesado:'Vehículo pesado', autoelevador:'Autoelevador', planta:'Equipo de planta'};
+const OPTS = {BRM:[['B','Bien'],['R','Regular'],['M','Mal']], BM:[['B','Bien'],['M','Mal']], BRMNA:[['B','Bien'],['R','Regular'],['M','Mal'],['NA','N/A']], DOC:[['V','Vigente'],['X','Vencido'],['N','No posee']]};
+const LBL = {B:'Bien',R:'Regular',M:'Mal',NA:'N/A',V:'Vigente',X:'Vencido',N:'No posee'};
+const GRAV = {alta:'Grave', media:'Importante', baja:'Leve'};
+const gravLbl = c => c.origen && c.origen !== 'reporte' ? (c.grav === 'alta' ? 'Mal · no usar' : 'Regular · precaución') : GRAV[c.grav];
+const TIPOS = ['Mecánica','Eléctrica','Hidráulica','Neumática','Seguridad','Neumáticos','Luces','Otro'];
+const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+
+const $main = document.getElementById('main'), $tabs = document.getElementById('tabs'), $role = document.getElementById('role');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => (n == null || !isFinite(n)) ? '—' : Math.round(n).toLocaleString('es-AR');
+const pad = n => String(n).padStart(2,'0');
+const fd = iso => { if (!iso) return '—'; const d = new Date(iso.length === 10 ? iso+'T12:00:00' : iso); return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear(); };
+const fdt = iso => { if (!iso) return '—'; const d = new Date(iso); return pad(d.getDate())+'/'+pad(d.getMonth()+1)+' '+pad(d.getHours())+':'+pad(d.getMinutes()); };
+const addMonths = (d, m) => { const x = new Date(d); x.setMonth(x.getMonth()+m); return x; };
+const monthStart = d => new Date(d.getFullYear(), d.getMonth(), 1);
+const mondayOf = d => { const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.getDate() - (x.getDay()+6)%7); return x; };
+const today0 = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
+
+/* ---------- Estado ---------- */
+const S = {eq:[], plan:[], reg:[], cor:[], cie:{}, serv:[], cfg:{}, fotos:[], loaded:false, stale:false};
+const V = {emp:'',tab:'home', screen:'home', eq:null, asOp:false, month:monthStart(new Date()), msg:null, hist:'', tf:null, done:null};
+let F = null;
+let me = null, canEdit = false, canWrite = true, supPin = '', deferredPrompt = null;
+const names = {};
+let pending = false;
+const isSup = () => canEdit && !V.asOp;
+const readOnly = () => canWrite === false && !canEdit;
+
+/* ---------- Cálculos ---------- */
+const eqById = id => S.eq.find(e => e.id === id);
+const items = e => (ROUT[e.rutina] || {items:[]}).items;
+const isVeh = e => e.familia !== 'planta';
+const empOf = e => isVeh(e) ? 'COMUN' : (e.empresa || 'COMUN');
+const EMPL = {FATZE:'FATZE', MATRA:'MATRA', COMUN:'COMÚN'};
+const empBadge = e => `<span class="emp ${empOf(e)}" title="${empOf(e) === 'COMUN' ? 'Común a FATZE y MATRA' : esc(empOf(e))}">${EMPL[empOf(e)]}</span>`;
+const inEmp = e => !V.emp || empOf(e) === V.emp;
+function empFilter(){ return `<div class="empf" role="group" aria-label="Empresa">${[['','Todas'],['FATZE','FATZE'],['MATRA','MATRA'],['COMUN','Vehículos comunes']].map(([k,t]) => `<button type="button" data-act="emp" data-v="${k}" aria-pressed="${V.emp === k}">${t}</button>`).join('')}</div>`; }
+function freqs(e){ if (isVeh(e)) return []; return [...new Set(items(e).map(i => i.f))].filter(f => FM[f]).sort((a,b) => FM[a]-FM[b]); }
+function curReading(e){ let r = e.base || 0; for (const g of S.reg) if (g.equipo === e.id && g.lectura > r) r = g.lectura; for (const s of S.serv) if (s.equipo === e.id && s.lectura > r) r = s.lectura; return r || null; }
+function weeklyUse(e){
+  const rs = S.reg.filter(r => r.equipo === e.id && r.lectura).sort((a,b) => a.at < b.at ? -1 : 1);
+  const recent = rs.filter(r => Date.parse(r.at) >= Date.now() - 35*864e5);
+  if (recent.length >= 2){ const a = recent[0], b = recent[recent.length-1]; const days = (Date.parse(b.at)-Date.parse(a.at))/864e5; if (days >= 5) return (b.lectura - a.lectura)/(days/7); }
+  return null;
+}
+function corStatus(c){ if (S.cie[c.id]) return 'cerrado'; return c.reparado ? 'validar' : 'abierto'; }
+const openCors = e => S.cor.filter(c => (!e || c.equipo === e.id) && corStatus(c) !== 'cerrado');
+/* preventivo de una frecuencia en un mes: programado, hecho, vence */
+function prevIn(e, f, ms){
+  const me_ = addMonths(ms, 1), a = ms.toISOString(), b = me_.toISOString();
+  const regs = S.reg.filter(r => r.tipo === 'preventivo' && r.equipo === e.id && r.frecuencia === f);
+  const inM = regs.filter(r => r.at >= a && r.at < b).sort((x,y) => x.at < y.at ? -1 : 1);
+  const before = regs.filter(r => r.at < a).sort((x,y) => x.at < y.at ? 1 : -1);
+  const last = before[0] ? before[0].at : null;
+  const due = last ? addMonths(new Date(last), FM[f]) : ms;
+  const scheduled = inM.length > 0 || due < me_;
+  const doneR = inM.length ? inM[inM.length-1] : null;
+  const over = !doneR && scheduled && !!last && due < today0() && ms <= today0();
+  return {f, scheduled, done:doneR, due, last, over};
+}
+function monthProgress(ms, emp){
+  const rows = [];
+  for (const e of S.eq) if (!isVeh(e) && (emp === undefined ? inEmp(e) : (!emp || empOf(e) === emp))) for (const f of freqs(e)){ const p = prevIn(e, f, ms); if (p.scheduled) rows.push({e, ...p}); }
+  const done = rows.filter(r => r.done).length;
+  const finished = rows.length && done === rows.length ? rows.map(r => r.done.at).sort().pop() : null;
+  return {rows, done, total:rows.length, pct: rows.length ? Math.round(100*done/rows.length) : 0, finished};
+}
+function weekChecks(ref){
+  const w0 = mondayOf(ref || new Date()), w1 = new Date(w0.getTime()+7*864e5);
+  const rows = S.eq.filter(isVeh).map(e => { const r = S.reg.filter(g => g.tipo === 'checklist' && g.equipo === e.id && g.motivo === 'lunes' && Date.parse(g.at) >= w0 && Date.parse(g.at) < w1).sort((x,y) => x.at < y.at ? 1 : -1)[0];
+    const trips = S.reg.filter(g => g.tipo === 'checklist' && g.equipo === e.id && g.motivo === 'viaje' && Date.parse(g.at) >= w0 && Date.parse(g.at) < w1).length;
+    return {e, done:r || null, trips}; });
+  const done = rows.filter(r => r.done).length;
+  return {rows, done, total:rows.length, pct: rows.length ? Math.round(100*done/rows.length) : 0, w0};
+}
+function eqState(e){
+  const oc = openCors(e); const fuera = oc.some(c => c.fuera);
+  const ms = monthStart(new Date());
+  const prevs = freqs(e).map(f => prevIn(e, f, ms));
+  const over = prevs.some(p => p.over);
+  const svc = planRows(e).filter(x => x.s.st !== 'ok');
+  const svcBad = svc.some(x => x.s.st === 'vencido' && x.p.seg);
+  let checkDue = false;
+  if (isVeh(e)){ const w = weekChecks(); checkDue = !w.rows.find(r => r.e.id === e.id).done; }
+  const color = (fuera || svcBad) ? 'rojo' : (oc.length || over || svc.length || checkDue) ? 'amarillo' : 'verde';
+  let head = 'En condiciones';
+  if (fuera) head = 'NO USAR: tiene un ítem en Mal o una falla grave sin reparar';
+  else if (svcBad) head = 'NO USAR: service de seguridad vencido';
+  else if (over) head = 'Preventivo vencido';
+  else if (checkDue) head = 'Falta el check-list de esta semana';
+  else if (oc.length) head = 'Usar con precaución: ' + oc.length + ' desvío(s) pendiente(s)';
+  else if (svc.length) head = svcText(svc[0], e);
+  else if (prevs.some(p => p.scheduled && !p.done)) head = 'Preventivo del mes pendiente';
+  return {color, head, oc, prevs, checkDue};
+}
+function planRows(e){
+  const cur = curReading(e) || 0, w = weeklyUse(e) || 0;
+  return S.plan.filter(p => p.equipo === e.id).map(p => {
+    if (p.ultLectura == null && !p.ultFecha) return {p, s:{st:'sin', rem:null}};
+    const next = p.cada ? (p.ultLectura || 0) + p.cada : null; const rem = next != null ? next - cur : null;
+    const thr = Math.max(p.aviso || 0, 2*w);
+    let nd = null, days = null; if (p.meses && p.ultFecha){ nd = addMonths(new Date(p.ultFecha+'T12:00:00'), p.meses); days = Math.ceil((nd - Date.now())/864e5); }
+    let st = 'ok'; if ((rem != null && rem <= 0) || (days != null && days <= 0)) st = 'vencido'; else if ((rem != null && rem < thr) || (days != null && days <= 30)) st = 'proximo';
+    return {p, s:{st, rem, next, nd, days, weeks: w > 0 && rem != null ? rem/w : null}};
+  }).sort((a,b) => ({vencido:0,proximo:1,ok:2,sin:3}[a.s.st] - {vencido:0,proximo:1,ok:2,sin:3}[b.s.st]));
+}
+function svcText(x, e){
+  const s = x.s, m = e.medidor === 'h' ? 'h' : 'km';
+  if (s.st === 'sin') return x.p.t + ': falta cargar el último service';
+  if (s.st === 'vencido') return x.p.t + ': vencido' + (s.rem != null && s.rem <= 0 ? ' hace ' + fmt(-s.rem) + ' ' + m : ' por fecha');
+  let t = x.p.t + (s.rem != null ? ' en ' + fmt(s.rem) + ' ' + m : '');
+  if (s.weeks != null && s.weeks < 52) t += ' (aprox. ' + Math.max(1, Math.round(s.weeks)) + ' sem.)';
+  if (s.days != null && s.days <= 30) t += ' · vence ' + fd(s.nd.toISOString());
+  return t;
+}
+function opTasks(){
+  const t = []; const ms = monthStart(new Date());
+  for (const e of S.eq.filter(inEmp)){
+    if (isVeh(e)){ const w = weekChecks(); if (!w.rows.find(r => r.e.id === e.id).done) t.push({e, kind:'check', over: new Date().getDay() !== 1, label:'Check-list del lunes', sub:'Semana del ' + fd(w.w0.toISOString())}); }
+    else for (const f of freqs(e)){ const p = prevIn(e, f, ms); if (p.scheduled && !p.done) t.push({e, kind:'prev', f, over:p.over, label:'Preventivo ' + f.toLowerCase(), sub: p.over ? 'Vencido desde el ' + fd(p.due.toISOString()) : 'Hacerlo en ' + MES[ms.getMonth()] + (p.last ? ' · último: ' + fd(p.last) : ' · nunca se cargó')}); }
+  }
+  return t.sort((a,b) => (b.over - a.over) || a.e.name.localeCompare(b.e.name));
+}
+const who = id => id || '—';
+
+/* ---------- QR ---------- */
+function qrMatrix(text){ const q = qrcode(0, 'M'); q.addData(unescape(encodeURIComponent(text))); q.make(); const n = q.getModuleCount(); const m = []; for (let r = 0; r < n; r++){ const row = []; for (let c = 0; c < n; c++) row.push(q.isDark(r,c)); m.push(row); } return m; }
+function qrSvg(text){
+  if (typeof qrcode === 'undefined') return '<svg viewBox="0 0 10 10"></svg>';
+  const m = qrMatrix(text), n = m.length; let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) d += `M${c} ${r}h1v1h-1z`;
+  return `<svg viewBox="-2 -2 ${n+4} ${n+4}" role="img" aria-label="QR"><rect x="-2" y="-2" width="${n+4}" height="${n+4}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+const eqUrl = e => APP_URL + '#' + e.id;
+
+/* ---------- Render ---------- */
+function formOpen(){ return V.screen === 'form' || V.screen === 'cor' || V.screen === 'perfil' || !!V.tf; }
+function render(force){
+  if (!force && formOpen()){ pending = true; return; }
+  pending = false;
+  $role.textContent = (isSup() ? 'Supervisor' : (me || 'Mi perfil')) + ' ▾';
+  $role.className = 'role' + (isSup() ? ' sup' : '');
+  const tabs = isSup()
+    ? [['home','Tablero'],['eqs','Equipos y QR'],['cor','Correctivos', openCors().length],['hist','Historial'],['svc','Services km']]
+    : [['home','Inicio'],['eqs','Equipos'],['hist','Historial']];
+  if (!tabs.find(t => t[0] === V.tab)) V.tab = 'home';
+  $tabs.innerHTML = tabs.map(([k,t,n]) => `<button type="button" data-act="tab" data-k="${k}" aria-pressed="${V.tab === k && V.screen === 'home'}">${t}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+  let h = '';
+  if (readOnly()) h += `<div class="banner">Tenés acceso de solo lectura. Para cargar datos, pedí acceso de Colaborador.</div>`;
+  if (S.err === 'config') h += `<div class="banner bad">La app todavía no está conectada a la planilla de Google: falta pegar la dirección en config.js (paso 2 de la guía).</div>`;
+  else if (S.err) h += `<div class="banner">Sin conexión con el servidor. Ves los últimos datos guardados en este celular.</div>`;
+  if (outbox.length) h += `<div class="banner">${outbox.length} registro(s) o foto(s) guardados en el celular: se envían solos cuando vuelva la señal.</div>`;
+  if (S.noStore) h += `<div class="banner bad">El celular no tiene lugar para guardar las fotos sin señal: no cierres la app hasta que se envíen.</div>`;
+  if (S.stale) h += `<div class="banner">Los datos todavía no llegaron o pueden estar desactualizados.</div>`;
+  if (V.msg) h += `<div class="banner ${V.msg.k||'ok'}" role="status">${esc(V.msg.t)}</div>`;
+  if (V.screen === 'perfil') h += renderPerfil();
+  else if (V.screen === 'equipo') h += renderEquipo();
+  else if (V.screen === 'form') h += renderForm();
+  else if (V.screen === 'cor') h += renderCorForm();
+  else if (V.screen === 'done') h += renderDone();
+  else if (V.tab === 'eqs') h += renderEquipos();
+  else if (V.tab === 'cor') h += renderCorrectivos();
+  else if (V.tab === 'hist') h += renderHist();
+  else if (V.tab === 'svc') h += renderSvc();
+  else h += isSup() ? renderTablero() : renderInicio();
+  $main.innerHTML = h;
+  if (V.screen === 'form') queueMicrotask(updateForm);
+  if (V.screen === 'cor') queueMicrotask(updateCor);
+}
+function progCard(title, p, sub){
+  return `<section class="card"><div class="row"><h3>${esc(title)}</h3><b class="mono" style="font-size:26px">${p.pct}%</b></div>
+    <div class="prog big" role="progressbar" aria-valuenow="${p.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p.pct}%"></i></div>
+    <p class="small muted">${sub}</p></section>`;
+}
+function renderInicio(){
+  if (!S.loaded) return `<p class="muted">Cargando…</p>`;
+  const ms = monthStart(new Date()), mp = monthProgress(ms), wk = weekChecks();
+  let h = `<div><h1>Hola${me ? ', ' + esc(me.split(' ')[0]) : ''}</h1><p class="muted">Escaneá el QR del equipo con la cámara del celular, o elegilo de la lista.</p></div>` + empFilter();
+  if (V.emp !== 'COMUN') h += progCard('Preventivos de ' + MES[ms.getMonth()] + (V.emp ? ' · ' + V.emp : ''), mp, `${mp.done} de ${mp.total} hechos` + (mp.finished ? ` · terminados el ${fd(mp.finished)}` : ''));
+  if (!V.emp || V.emp === 'COMUN') h += progCard('Check-lists de esta semana (vehículos comunes)', wk, `${wk.done} de ${wk.total} vehículos y autoelevadores · semana del ${fd(wk.w0.toISOString())}`);
+  const t = opTasks();
+  h += `<h2>Mis pendientes (${t.length})</h2>`;
+  h += t.length ? `<div class="list">${t.map(x => `<button type="button" class="task ${x.over ? 'over' : 'due'}" data-act="task" data-id="${esc(x.e.id)}" data-k="${x.kind}" data-f="${esc(x.f||'')}"><span><b>${empBadge(x.e)} ${esc(x.e.name)} · ${esc(x.label)}</b><span class="sub">${esc(x.sub)}</span></span><span class="chip ${x.over ? 'bad' : 'warn'}">${x.over ? 'Vencido' : 'Pendiente'}</span></button>`).join('')}</div>`
+    : `<div class="banner ok">No tenés pendientes. Todo al día.</div>`;
+  h += `<button class="btn" data-act="tab" data-k="eqs">Ver todos los equipos</button>`;
+  return h;
+}
+function eqTiles(list){
+  return `<div class="tiles">${list.map(e => { const st = eqState(e); return `<button type="button" class="tile" data-act="open" data-id="${esc(e.id)}"><span class="dot ${st.color}" aria-label="Estado ${st.color}"></span><span><b>${esc(e.name)} ${empBadge(e)}</b><span class="sub">${esc(FAM[e.familia])} · ${esc(st.head)}</span></span><span class="small muted">›</span></button>`; }).join('')}</div>`;
+}
+function groups(){ const g = [['FATZE · equipos de planta', S.eq.filter(e => empOf(e) === 'FATZE')], ['MATRA · equipos de planta', S.eq.filter(e => empOf(e) === 'MATRA')], ['Vehículos y autoelevadores · comunes a FATZE y MATRA', S.eq.filter(isVeh)]]; return g.filter(x => x[1].length && (!V.emp || (V.emp === 'COMUN' ? x[1].every(isVeh) : x[1].every(e => empOf(e) === V.emp)))); }
+function renderEquipos(){
+  if (!S.loaded) return `<p class="muted">Cargando…</p>`;
+  if (!S.eq.length) return `<div class="empty">Todavía no hay equipos cargados.</div>`;
+  let h = '';
+  if (isSup()){
+    h += `<div><h1>Equipos y QR</h1><p class="muted">Cada QR abre su equipo en la app. Descargalos, imprimilos y pegalos en cada equipo.</p></div>
+      <div class="actions"><button class="btn sm primary" data-act="pdf-qr">Descargar QR${V.emp ? ' de ' + (V.emp === 'COMUN' ? 'vehículos' : V.emp) : ' de todos'} (PDF)</button><button class="btn sm" data-act="pdf-blank-all">Planillas en blanco${V.emp ? ' de ' + (V.emp === 'COMUN' ? 'vehículos' : V.emp) : ''} (PDF)</button></div>`;
+    h += `<section class="card"><h3>Teléfono de guardia</h3><p class="small muted">Aparece cuando alguien carga un correctivo grave.</p>
+      ${V.tf && V.tf.t === 'phone' ? `<input id="t-phone" type="tel" value="${esc(S.cfg.telefono||'')}" placeholder="+54 299 555-5555"><div class="actions"><button class="btn sm primary" data-act="save-phone">Guardar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div>`
+      : `<p class="phone">${esc(S.cfg.telefono || 'Sin cargar')}</p><button class="btn sm" data-act="edit-phone">Cambiar</button>`}</section>`;
+  } else h += `<div><h1>Equipos</h1><p class="muted">Tocá un equipo para cargar su preventivo, check-list o correctivo.</p></div>`;
+  h += empFilter();
+  if (isSup()){
+    if (V.tf && V.tf.t === 'add') h += `<section class="card"><h3>Agregar equipo</h3>
+      <div class="field"><label for="a-name">Nombre (como lo llaman en la empresa)</label><input id="a-name" type="text" placeholder="Ej.: PRENSA VERDE"></div>
+      <div class="field"><label for="a-rut">Tipo de equipo (define el check-list o la rutina)</label><select id="a-rut">${Object.keys(ROUT).map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('')}</select></div>
+      <div class="field"><label for="a-emp">Empresa</label><select id="a-emp"><option value="FATZE">FATZE</option><option value="MATRA">MATRA</option></select><span class="hint">Los vehículos y autoelevadores quedan como comunes a las dos empresas.</span></div>
+      <div class="field"><label for="a-marca">Marca, modelo o dominio (opcional)</label><input id="a-marca" type="text"></div>
+      <div class="hint" id="a-err" role="alert"></div>
+      <div class="actions"><button class="btn sm primary" data-act="save-eq">Agregar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></section>`;
+    else h += `<button class="btn" data-act="add-eq">+ Agregar equipo</button>`;
+  }
+  for (const [t, list] of groups()) h += `<h2>${esc(t)}</h2>` + eqTiles(list);
+  return h;
+}
+function renderEquipo(){
+  const e = eqById(V.eq);
+  if (!e) return `<button class="link" data-act="home">‹ Volver</button><div class="empty">No se encontró el equipo "${esc(V.eq)}". Revisá el QR.</div>`;
+  const st = eqState(e), cur = curReading(e), ms = monthStart(new Date());
+  let h = `<button class="link" data-act="home">‹ Volver</button>
+  <section class="card"><div class="row"><div><h1>${esc(e.name)}</h1><p>${empBadge(e)} <span class="muted">${empOf(e) === 'COMUN' ? 'Común a FATZE y MATRA' : 'Equipo de ' + esc(empOf(e))}</span></p><p class="muted">${esc(FAM[e.familia])}${e.marca ? ' · ' + esc(e.marca) : ''}${e.dominio ? ' · ' + esc(e.dominio) : ''}</p></div>
+    ${e.medidor ? `<div style="text-align:right"><div class="mono" style="font-size:24px;font-weight:600">${fmt(cur)} ${e.medidor === 'h' ? 'h' : 'km'}</div><div class="hint">última lectura</div></div>` : ''}</div>
+    <div class="banner ${st.color === 'rojo' ? 'bad' : st.color === 'verde' ? 'ok' : ''}" style="display:flex;gap:10px;align-items:center"><span class="dot ${st.color}"></span><b>${esc(st.head)}</b></div></section>`;
+  if (!readOnly()){
+    if (isVeh(e)) h += `<button class="btn big primary" data-act="start-check" data-id="${esc(e.id)}">Hacer check-list</button>`;
+    else h += `<button class="btn big primary" data-act="start-prev" data-id="${esc(e.id)}">Cargar preventivo</button>`;
+    h += `<button class="btn big" data-act="start-cor" data-id="${esc(e.id)}">Cargar correctivo</button>`;
+  }
+  // Plan y frecuencias
+  h += `<section class="card"><h3>Frecuencias</h3>`;
+  if (isVeh(e)){
+    const w = weekChecks().rows.find(r => r.e.id === e.id);
+    h += `<dl class="kv"><dt>Check-list</dt><dd>Todos los lunes${e.familia !== 'autoelevador' ? ' y antes de cada viaje de más de 60 km (campo, Añelo)' : ''}</dd>
+      <dt>Esta semana</dt><dd>${w.done ? `Hecho el ${fdt(w.done.at)} por ${esc(who(w.done.by))}` : '<b style="color:var(--bad)">Pendiente</b>'}${w.trips ? ` · ${w.trips} check-list(s) de viaje` : ''}</dd>
+      <dt>Formulario</dt><dd>${esc((ROUT[e.rutina]||{}).form || '')}</dd></dl>`;
+    const pr = planRows(e);
+    if (pr.length) h += `<h3 style="font-size:17px">Services</h3><div class="list">${pr.map(x => `<div class="row small"><span>${esc(svcText(x, e))}</span><span class="chip ${x.s.st === 'vencido' ? 'bad' : x.s.st === 'proximo' ? 'warn' : x.s.st === 'ok' ? 'ok' : 'neutral'}">${{vencido:'Vencido',proximo:'Próximo',ok:'Al día',sin:'Sin datos'}[x.s.st]}</span></div>`).join('')}</div>`;
+  } else {
+    h += `<table class="tbl"><thead><tr><th>Preventivo</th><th>Último</th><th>Este mes</th></tr></thead><tbody>${freqs(e).map(f => { const p = prevIn(e, f, ms); const lastR = S.reg.filter(r => r.tipo === 'preventivo' && r.equipo === e.id && r.frecuencia === f).sort((a,b) => a.at < b.at ? 1 : -1)[0];
+      return `<tr><td><b>${esc(f)}</b><br><span class="small muted">${items(e).filter(i => i.f === f).length} ítems</span></td><td class="small">${lastR ? fd(lastR.at) + '<br>' + esc(who(lastR.by)) : 'Nunca'}</td><td>${p.done ? `<span class="chip ok">Hecho ${fd(p.done.at).slice(0,5)}</span>` : p.scheduled ? `<span class="chip ${p.over ? 'bad' : 'warn'}">${p.over ? 'Vencido' : 'Pendiente'}</span>` : `<span class="chip neutral">Próximo: ${fd(p.due.toISOString())}</span>`}</td></tr>`; }).join('')}</tbody></table>
+      <p class="hint">Formulario ${esc((ROUT[e.rutina]||{}).form || '')}</p>`;
+  }
+  h += `</section>`;
+  h += `<div class="actions"><button class="btn sm" data-act="pdf-blank" data-id="${esc(e.id)}">Planilla en blanco (PDF)</button>${isSup() ? `<button class="btn sm" data-act="pdf-qr-one" data-id="${esc(e.id)}">QR de este equipo (PDF)</button>` + (V.tf && V.tf.t === 'baja' && V.tf.id === e.id ? `<button class="btn sm danger" data-act="confirm-baja" data-id="${esc(e.id)}">Sí, dar de baja ${esc(e.name)}</button><button class="btn sm" data-act="cancel-tf">Cancelar</button>` : `<button class="btn sm danger" data-act="baja" data-id="${esc(e.id)}">Dar de baja</button>`) : ''}</div>${V.tf && V.tf.t === 'baja' && V.tf.id === e.id ? '<p class="hint">El equipo deja de aparecer en las listas y en el avance. Su historial se conserva.</p>' : ''}`;
+  // Correctivos abiertos
+  if (st.oc.length) h += `<h2>Correctivos abiertos</h2><div class="list">${st.oc.map(corCard).join('')}</div>`;
+  // Historial
+  h += `<h2>Historial (trazabilidad)</h2>` + timeline(e.id, 12);
+  return h;
+}
+function events(eqId){
+  const ev = [];
+  for (const r of S.reg) if (!eqId || r.equipo === eqId) ev.push({at:r.at, kind:r.tipo, r});
+  for (const c of S.cor) if (!eqId || c.equipo === eqId){ ev.push({at:c.at, kind:'cor', r:c}); if (S.cie[c.id]) ev.push({at:S.cie[c.id].at, kind:'cierre', r:c}); }
+  for (const s of S.serv) if (!eqId || s.equipo === eqId) ev.push({at:s.at, kind:'serv', r:s});
+  return ev.sort((a,b) => a.at < b.at ? 1 : -1);
+}
+function evHtml(x){
+  const r = x.r, e = eqById(r.equipo), en = e ? e.name : r.equipo;
+  if (x.kind === 'preventivo') return `<div class="ev ${r.desvios ? 'warn' : 'ok'}"><b>Preventivo ${esc((r.frecuencia||'').toLowerCase())} · ${esc(en)}</b><span class="small muted">${fdt(r.at)} · ${esc(who(r.by))} · ${r.desvios ? r.desvios + ' desvío(s)' : 'todo bien'}</span> <button class="link small" data-act="pdf-reg" data-id="${esc(r.id)}">PDF</button>${galHtml(S.fotos.filter(f => f.registro === r.id))}</div>`;
+  if (x.kind === 'checklist') return `<div class="ev ${r.graves ? 'bad' : r.desvios ? 'warn' : 'ok'}"><b>Check-list ${r.motivo === 'viaje' ? 'de viaje' + (r.destino ? ' a ' + esc(r.destino) : '') : 'del lunes'} · ${esc(en)}</b><span class="small muted">${fdt(r.at)} · ${esc(who(r.by))}${r.lectura ? ' · ' + fmt(r.lectura) + (e && e.medidor === 'h' ? ' h' : ' km') : ''} · ${r.desvios ? r.desvios + ' desvío(s)' : 'todo bien'}</span> <button class="link small" data-act="pdf-reg" data-id="${esc(r.id)}">PDF</button>${galHtml(S.fotos.filter(f => f.registro === r.id))}</div>`;
+  if (x.kind === 'cor') return `<div class="ev ${r.grav === 'alta' ? 'bad' : 'warn'}"><b>Correctivo ${esc(GRAV[r.grav]||'')} · ${esc(en)}</b><span class="small muted">${fdt(r.at)} · ${esc(who(r.by))} · ${esc(r.desc || r.item || '')}</span> <button class="link small" data-act="pdf-cor" data-id="${esc(r.id)}">PDF</button>${r.origen === 'reporte' ? galHtml(S.fotos.filter(f => f.correctivo === r.id)) : ''}</div>`;
+  if (x.kind === 'cierre') return `<div class="ev ok"><b>Correctivo cerrado · ${esc(en)}</b><span class="small muted">${fdt(S.cie[r.id].at)} · ${esc(who(S.cie[r.id].by))} · ${esc(S.cie[r.id].trabajo || '')}</span></div>`;
+  return `<div class="ev ok"><b>Service: ${esc(r.servicio)} · ${esc(en)}</b><span class="small muted">${fd(r.fecha || r.at)} · ${fmt(r.lectura)}${r.taller ? ' · ' + esc(r.taller) : ''}${r.costo != null ? ' · $ ' + fmt(r.costo) : ''}</span><span class="small">${esc(r.detalle || r.nota || '')}</span> <button class="link small" data-act="pdf-serv" data-id="${esc(r.id)}">PDF</button>${galHtml(S.fotos.filter(f => f.servicio === r.id))}</div>`;
+}
+function timeline(eqId, max){ const ev = events(eqId).filter(x => { const e = eqById(x.r.equipo); return !e || inEmp(e); }); if (!ev.length) return `<div class="empty">Todavía no hay registros. Lo que se cargue queda acá con fecha, hora y quién lo hizo.</div>`; return `<div class="timeline">${ev.slice(0, max || 500).map(evHtml).join('')}</div>`; }
+function corCard(c){
+  const e = eqById(c.equipo), st = corStatus(c), cl = S.cie[c.id];
+  const closing = V.tf && V.tf.t === 'close' && V.tf.id === c.id;
+  return `<article class="card ${c.grav === 'alta' ? 'l-bad' : c.grav === 'media' ? 'l-warn' : 'l-ok'}">
+    <div class="row"><b>${e ? empBadge(e) + ' ' : ''}${esc(e ? e.name : c.equipo)} · ${esc(c.origen === 'reporte' ? (c.tipo || 'Correctivo') : (c.item || c.tipo || 'Correctivo'))}</b><span class="chip ${c.grav === 'alta' ? 'bad' : c.grav === 'media' ? 'warn' : 'ok'}">${esc(gravLbl(c)||'')}</span></div>
+    <p class="small muted">${fdt(c.at)} · ${esc(who(c.by))}${c.origen && c.origen !== 'reporte' ? ' · salió del ' + (c.origen === 'checklist' ? 'check-list' : 'preventivo') : ''}</p>
+    ${c.desc ? `<p>${esc(c.desc)}</p>` : ''}
+    ${galHtml(S.fotos.filter(f => f.correctivo === c.id))}
+    ${c.fuera && st !== 'cerrado' ? `<p class="hint bad">Equipo fuera de servicio hasta cerrar el correctivo.</p>` : ''}
+    ${c.reparado ? `<p class="small"><b>Reparación cargada:</b> ${esc(c.trabajo || '')}${c.repuestos ? ' · Repuestos: ' + esc(c.repuestos) : ''}${c.horas ? ' · ' + esc(c.horas) + ' h' : ''}</p>` : ''}
+    ${cl ? `<p class="small"><b>Cerrado</b> el ${fdt(cl.at)} por ${esc(who(cl.by))}: ${esc(cl.trabajo || '')}</p>` : ''}
+    <p class="small">Estado: <b>${st === 'cerrado' ? 'Cerrado' : st === 'validar' ? 'Reparado, falta que el supervisor lo cierre' : 'Abierto'}</b></p>
+    ${closing ? `<div class="field"><label for="t-trab">Trabajo realizado</label><textarea id="t-trab">${esc(c.trabajo || '')}</textarea><label for="t-rep">Repuestos</label><input id="t-rep" type="text" value="${esc(c.repuestos || '')}"><div class="actions"><button class="btn sm primary" data-act="confirm-close" data-id="${esc(c.id)}">Cerrar y liberar equipo</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></div>`
+      : `<div class="actions"><button class="btn sm" data-act="pdf-cor" data-id="${esc(c.id)}">PDF</button>${isSup() && st !== 'cerrado' ? `<button class="btn sm primary" data-act="close" data-id="${esc(c.id)}">Cerrar y liberar</button>` : ''}</div>`}
+  </article>`;
+}
+function renderTablero(){
+  if (!S.loaded) return `<p class="muted">Cargando…</p>`;
+  const ms = V.month, mp = monthProgress(ms), wk = weekChecks(), oc = openCors();
+  const graves = oc.filter(c => c.grav === 'alta').length, fuera = S.eq.filter(e => eqState(e).color === 'rojo').length;
+  const pf = monthProgress(ms, 'FATZE'), pm = monthProgress(ms, 'MATRA');
+  let h = empFilter() + `<div class="row"><button class="btn sm" data-act="month" data-d="-1" aria-label="Mes anterior">‹</button><h1 style="text-transform:capitalize">${MES[ms.getMonth()]} ${ms.getFullYear()}</h1><button class="btn sm" data-act="month" data-d="1" aria-label="Mes siguiente">›</button></div>`;
+  if (!V.emp) h += `<div class="kpis">${[['FATZE',pf],['MATRA',pm]].map(([n,p]) => `<button type="button" class="kpi" data-act="emp" data-v="${n}" style="text-align:left;cursor:pointer;color:inherit"><span><span class="emp ${n}">${n}</span> preventivos</span><b>${p.pct}%</b><div class="prog"><i style="width:${p.pct}%"></i></div><span>${p.done} de ${p.total}${p.finished ? ' · terminados el ' + fd(p.finished) : ''}</span></button>`).join('')}</div>`;
+  if (V.emp !== 'COMUN') h += progCard('Avance de preventivos' + (V.emp ? ' · ' + V.emp : ' · total'), mp, `${mp.done} de ${mp.total} preventivos hechos` + (mp.finished ? ` · <b>terminados el ${fd(mp.finished)}</b>` : mp.total ? ` · faltan ${mp.total - mp.done}` : ''));
+  h += `<div class="kpis">
+    <div class="kpi"><b>${wk.pct}%</b><span>Check-lists de esta semana (${wk.done} de ${wk.total})</span></div>
+    <div class="kpi"><b>${oc.length}</b><span>Correctivos abiertos${graves ? ` · <strong style="color:var(--bad)">${graves} grave(s)</strong>` : ''}</span></div>
+    <div class="kpi"><b style="color:${fuera ? 'var(--bad)' : 'inherit'}">${fuera}</b><span>Equipos que no se pueden usar</span></div>
+    <div class="kpi"><b>${S.reg.filter(r => r.at >= ms.toISOString() && r.at < addMonths(ms,1).toISOString()).length}</b><span>Registros cargados en el mes</span></div></div>`;
+  if (V.emp !== 'COMUN') h += `<h2>Preventivos del mes</h2>`;
+  if (V.emp !== 'COMUN') h += mp.rows.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Equipo</th><th>Frecuencia</th><th>Estado</th><th></th></tr></thead><tbody>${mp.rows.sort((a,b) => (!!a.done - !!b.done) || (b.over - a.over)).map(r => `<tr><td><button class="link" data-act="open" data-id="${esc(r.e.id)}">${esc(r.e.name)}</button><br>${empBadge(r.e)}</td><td>${esc(r.f)}</td><td>${r.done ? `<span class="chip ok">Hecho ${fd(r.done.at).slice(0,5)}</span><br><span class="small muted">${esc(who(r.done.by))}</span>` : `<span class="chip ${r.over ? 'bad' : 'warn'}">${r.over ? 'Vencido' : 'Pendiente'}</span>`}</td><td>${r.done ? `<button class="link small" data-act="pdf-reg" data-id="${esc(r.done.id)}">PDF</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">No hay preventivos programados este mes.</div>`;
+  if (!V.emp || V.emp === 'COMUN') h += `<h2>Check-lists de esta semana · vehículos comunes</h2><div class="scroll"><table class="tbl"><thead><tr><th>Unidad</th><th>Lunes</th><th>Viajes</th></tr></thead><tbody>${wk.rows.map(r => `<tr><td><button class="link" data-act="open" data-id="${esc(r.e.id)}">${esc(r.e.name)}</button></td><td>${r.done ? `<span class="chip ${r.done.graves ? 'bad' : r.done.desvios ? 'warn' : 'ok'}">Hecho ${fd(r.done.at).slice(0,5)}</span><br><span class="small muted">${esc(who(r.done.by))}</span>` : '<span class="chip warn">Pendiente</span>'}</td><td class="mono">${r.trips}</td></tr>`).join('')}</tbody></table></div>`;
+  return h;
+}
+function renderCorrectivos(){
+  const oc = openCors().filter(c => { const e = eqById(c.equipo); return !e || inEmp(e); }).sort((a,b) => ({alta:0,media:1,baja:2}[a.grav] - {alta:0,media:1,baja:2}[b.grav]) || (a.at < b.at ? 1 : -1));
+  const cl = S.cor.filter(c => S.cie[c.id]).sort((a,b) => S.cie[a.id].at < S.cie[b.id].at ? 1 : -1).slice(0, 10);
+  return `<div><h1>Correctivos</h1><p class="muted">Primero los graves. Al cerrar, el equipo queda liberado y queda registrado quién lo cerró.</p></div>${empFilter()}
+    <h2>Abiertos (${oc.length})</h2>${oc.length ? `<div class="list">${oc.map(corCard).join('')}</div>` : `<div class="banner ok">No hay correctivos abiertos.</div>`}
+    ${cl.length ? `<h2>Cerrados recientes</h2><div class="list">${cl.map(corCard).join('')}</div>` : ''}`;
+}
+function renderHist(){
+  const opts = `<option value="">Todos los equipos</option>` + S.eq.filter(inEmp).map(e => `<option value="${esc(e.id)}" ${V.hist === e.id ? 'selected' : ''}>${esc(e.name)} (${EMPL[empOf(e)]})</option>`).join('');
+  return `<div><h1>Historial</h1><p class="muted">Todo lo cargado, con fecha, hora y quién lo hizo. Cada registro tiene su respaldo en PDF.</p></div>
+    ${empFilter()}<div class="field"><label for="f-hist">Equipo</label><select id="f-hist">${opts}</select></div>
+    ${isSup() ? `<button class="btn sm" data-act="csv">Exportar historial a Excel (CSV)</button>` : ''}
+    ${timeline(V.hist || null, 300)}`;
+}
+function renderSvc(){
+  const rows = []; for (const e of S.eq.filter(isVeh)) for (const x of planRows(e)) rows.push({e, ...x});
+  return `<div><h1>Services por km u horas</h1><p class="muted">Se calculan con los km u horas que cargan los operadores en cada check-list. El aviso salta cuando falta menos que el umbral o que 2 semanas de uso.</p></div>
+    <div class="list">${rows.map(x => { const reg = V.tf && V.tf.t === 'svc' && V.tf.id === x.p.id; const m = x.e.medidor === 'h' ? 'h' : 'km';
+      return `<article class="card ${x.s.st === 'vencido' ? 'l-bad' : x.s.st === 'proximo' ? 'l-warn' : x.s.st === 'ok' ? 'l-ok' : ''}"><div class="row"><b>${esc(x.e.name)} · ${esc(x.p.t)}</b><span class="chip ${x.s.st === 'vencido' ? 'bad' : x.s.st === 'proximo' ? 'warn' : x.s.st === 'ok' ? 'ok' : 'neutral'}">${{vencido:'Vencido',proximo:'Próximo',ok:'Al día',sin:'Sin datos'}[x.s.st]}</span></div>
+        <p class="small">${esc(svcText(x, x.e))}</p><p class="small muted">Cada ${x.p.cada ? fmt(x.p.cada) + ' ' + m : ''}${x.p.cada && x.p.meses ? ' o ' : ''}${x.p.meses ? x.p.meses + ' meses' : ''} · último: ${x.p.ultLectura != null ? fmt(x.p.ultLectura) + ' ' + m : '—'} el ${fd(x.p.ultFecha)} · intervalos de ejemplo, ajustar al manual</p>
+        ${(() => { const ls = S.serv.filter(v => v.plan === x.p.id).sort((a,b) => a.at < b.at ? 1 : -1)[0]; return ls ? `<p class="small"><b>Último service:</b> ${fd(ls.fecha || ls.at)} · ${esc(ls.detalle || ls.nota || '')} <button class="link small" data-act="pdf-serv" data-id="${esc(ls.id)}">PDF</button></p>` : ''; })()}
+        ${reg ? svcForm(x)
+          : `<button class="btn sm" data-act="reg-svc" data-id="${esc(x.p.id)}">Registrar service hecho</button>`}</article>`; }).join('')}</div>`;
+}
+
+/* ---------- Formulario: preventivo / check-list ---------- */
+function startForm(e, kind, f){
+  F = {fotos:{}, eq:e.id, kind, f: f || null, motivo: kind === 'checklist' ? (e.familia === 'autoelevador' ? 'lunes' : null) : null, ans:{}, val:{}, lectura:'', confirm:false, origen:'', destino:'', destinoOtro:'', obs:'', busy:false};
+  if (kind === 'prev' && !F.f){ const fs = freqs(e); const ms = monthStart(new Date()); const pend = fs.find(x => { const p = prevIn(e, x, ms); return p.scheduled && !p.done; }); F.f = pend || fs[0]; }
+  V.screen = 'form'; V.msg = null; render(true); window.scrollTo({top:0});
+}
+function thumbsHtml(k){ return ((F && F.fotos[k]) || []).map((f, i) => `<div class="thumb"><img src="${f.data}" alt="Foto ${i+1}"><button type="button" data-act="del-foto" data-k="${esc(k)}" data-i="${i}" aria-label="Quitar foto">×</button></div>`).join(''); }
+function fotoArea(k, always){ return `<div class="fotos${always ? ' on' : ''}"><label class="fotobtn">📷 ${always ? 'Agregar foto' : 'Foto del desvío'}<input type="file" accept="image/*" data-foto="${esc(k)}" hidden></label><div class="thumbs" id="th-${esc(k)}">${thumbsHtml(k)}</div>${always ? '' : '<span class="hint">Sacale una foto: queda como registro.</span>'}</div>`; }
+function shrink(file){ return new Promise((res, rej) => { const url = URL.createObjectURL(file), img = new Image(); img.onload = () => { const sc = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.7)); }; img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); }; img.src = url; }); }
+async function addFoto(input){
+  const k = input.dataset.foto, file = input.files && input.files[0]; input.value = ''; if (!file || !F) return;
+  F.fotos[k] = F.fotos[k] || []; const th = document.getElementById('th-' + k);
+  if (F.fotos[k].length >= 3){ if (th) th.insertAdjacentHTML('beforeend', '<span class="hint bad">Máximo 3 fotos.</span>'); return; }
+  try { const data = await shrink(file); F.fotos[k].push({data}); if (th) th.innerHTML = thumbsHtml(k); }
+  catch(e){ if (th) th.insertAdjacentHTML('beforeend', '<span class="hint bad">No se pudo leer la foto.</span>'); }
+}
+function galHtml(list){ if (!list || !list.length) return ''; return `<div class="gal">${list.map(f => { const src = f.local || ('https://drive.google.com/thumbnail?id=' + encodeURIComponent(f.fileId || '') + '&sz=w320'); const img = `<img src="${esc(src)}" alt="Foto: ${esc(f.item || '')}" loading="lazy">`; return f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.item || 'Foto')}">${img}</a>` : `<span title="Pendiente de envío">${img}</span>`; }).join('')}</div>`; }
+async function pdfFotos(doc, y, list){
+  if (!list.length) return y;
+  if (y > 220){ doc.addPage(); y = 16; }
+  doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text('Fotos:', 12, y); y += 4;
+  const w = 88, maxH = 66; let x = 12;
+  for (const f of list){
+    let data = f.local; if (!data && f.fileId){ try { data = await fetchFoto(f.fileId); } catch(e){} }
+    if (!data) continue;
+    const dim = await new Promise(res => { const im = new Image(); im.onload = () => res([im.width, im.height]); im.onerror = () => res([4, 3]); im.src = data; });
+    let h = Math.min(maxH, w * dim[1] / dim[0]), ww = h * dim[0] / dim[1];
+    if (y + maxH + 8 > 285){ doc.addPage(); y = 16; x = 12; }
+    try { doc.addImage(data, 'JPEG', x, y, ww, h); } catch(e){ continue; }
+    doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.text(PDFSAFE(f.item || ''), x, y + h + 4, {maxWidth: w});
+    if (x === 12) x = 108; else { x = 12; y += maxH + 9; }
+  }
+  return (x === 12 ? y : y + maxH + 9) + 2;
+}
+const OIL = (ph) => [{k:'marca', ph:'Marca (ej.: YPF Extravida)'}, {k:'visc', ph: ph || 'Viscosidad (ej.: 15W40)'}, {k:'lts', ph:'Litros', suf:'L'}];
+/* Lo que se cambia en cada service, por unidad. Lo que no esté acá va en "Otros". */
+const SVC_UNIT = {
+  hilux: [ /* diésel */
+    {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'}, {t:'Filtro de habitáculo'},
+    {t:'Correa de accesorios'}, {t:'Pastillas de freno'}, {t:'Líquido de frenos'}],
+  strada: [ /* nafta */
+    {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'}, {t:'Filtro de habitáculo'},
+    {t:'Bujías'}, {t:'Correa de accesorios'}, {t:'Pastillas de freno'}, {t:'Líquido de frenos'}]
+};
+const SVC_ITEMS = {
+  liviano: [{t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'}, {t:'Filtro de habitáculo'}, {t:'Pastillas de freno'}, {t:'Líquido de frenos'}],
+  pesado: [
+    {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'},
+    {t:'Trampa de agua (frenos a aire)'}, {t:'Engrase general'}, {t:'Frenos'}],
+  autoelevador: [
+    {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'},
+    {t:'Aceite hidráulico', f:OIL('Tipo (ej.: ISO 68)')}, {t:'Filtro hidráulico'}, {t:'Cadenas, horquillas y mástil'}]
+};
+const SVC_PRESET = [[/motor/i, ['Aceite de motor','Filtro de aceite']], [/freno/i, ['Pastillas de freno','Líquido de frenos','Frenos']], [/distribuci/i, ['Correa de distribución']],
+  [/hidr/i, ['Aceite hidráulico','Filtro hidráulico']], [/cadena/i, ['Cadenas, horquillas y mástil']], [/engrase/i, ['Engrase general']]];
+const svcItems = e => SVC_UNIT[e.id] || SVC_ITEMS[e.familia] || SVC_ITEMS.liviano;
+function svcTrabajos(e, tf){
+  const out = svcItems(e).filter(it => tf.sel[it.t]).map(it => ({t:it.t, det:(it.f || [{k:'det'}]).map(f => { const v = (tf.val[it.t + '|' + f.k] || '').trim(); return v ? v + (f.suf ? ' ' + f.suf : '') : ''; }).filter(Boolean).join(' · ')}));
+  (tf.otros || '').split('\n').map(x => x.trim()).filter(Boolean).forEach(x => out.push({t:'Otro', det:x}));
+  return out;
+}
+const trabTxt = x => x.t === 'Otro' ? x.det : x.t + (x.det ? ': ' + x.det : '');
+function svcForm(x){
+  const tf = V.tf, m = x.e.medidor === 'h' ? 'h' : 'km';
+  let h = `<div class="field"><label for="t-sl">Lectura al hacer el service (${m})</label><input id="t-sl" type="number" inputmode="numeric" value="${esc(tf.lect)}">
+    <label for="t-sd">Fecha</label><input id="t-sd" type="date" value="${esc(tf.fecha)}">
+    <label for="t-taller">Taller o quién lo hizo</label><input id="t-taller" type="text" value="${esc(tf.taller)}" placeholder="Ej.: taller propio, Concesionario Toyota"></div>
+    <div class="field"><label>¿Qué se cambió o se hizo?</label><p class="hint">Marcá cada cosa. Si querés, anotá marca, código o detalle.</p><div class="svc-list">`;
+  for (const it of svcItems(x.e)){
+    const on = !!tf.sel[it.t];
+    h += `<div class="svc-it${on ? ' on' : ''}"><button type="button" class="svc-chk" data-act="svc-it" data-t="${esc(it.t)}" aria-pressed="${on}"><span class="box">${on ? '✓' : ''}</span>${esc(it.t)}</button>${on ? (it.f || [{k:'det', ph:'Marca / código / detalle (opcional)'}]).map(f => `<input type="text" data-sv="${esc(it.t + '|' + f.k)}" placeholder="${esc(f.ph)}" value="${esc(tf.val[it.t + '|' + f.k] || '')}">`).join('') : ''}</div>`;
+  }
+  h += `</div></div>
+    <div class="field"><label for="t-otros">Otros trabajos o repuestos (uno por línea)</label><textarea id="t-otros" placeholder="Ej.: filtro de la trampa de agua Racor R90P">${esc(tf.otros)}</textarea></div>
+    <div class="field"><label for="t-costo">Costo total (opcional, $)</label><input id="t-costo" type="number" inputmode="decimal" value="${esc(tf.costo)}"></div>
+    <div class="field"><label>Foto de la factura o del trabajo (opcional)</label>${fotoArea('svc', true)}</div>
+    <div class="hint" id="t-se" role="alert"></div>
+    <div class="actions"><button class="btn sm primary" data-act="save-svc" data-id="${esc(x.p.id)}">Guardar service</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div>`;
+  return h;
+}
+const PLAN_LINK = [['freno', ['Pastillas de freno','Líquido de frenos','Frenos']], ['distribuci', ['Correa de distribución']], ['hidráulico', ['Aceite hidráulico','Filtro hidráulico']],
+  ['cadenas', ['Cadenas, horquillas y mástil']], ['engrase', ['Engrase general']], ['motor', ['Aceite de motor']]];
+async function pdfServ(id){
+  const r = S.serv.find(x => x.id === id); if (!r) return; const e = eqById(r.equipo);
+  const doc = pdfDoc(); let y = pdfHeader(doc, 'REGISTRO DE SERVICE', 'Respaldo de la app de Mantenimiento');
+  y = pdfKV(doc, y, [['Equipo', e ? e.name : r.equipo], ['Empresa', e ? (empOf(e) === 'COMUN' ? 'Comun FATZE y MATRA' : empOf(e)) : '-'], ['Service', r.servicio], ['Fecha', fd(r.fecha || r.at)], [e && e.medidor === 'h' ? 'Horas' : 'Km', fmt(r.lectura)], ['Taller', r.taller || r.nota || '-'], ['Cargado por', who(r.by)], ['Costo', r.costo != null ? '$ ' + fmt(r.costo) : '-']]);
+  doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text('Trabajos realizados y repuestos:', 12, y); y += 6; doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
+  const list = Array.isArray(r.trabajos) ? r.trabajos : (r.detalle || r.nota ? [{t:'Otro', det:r.detalle || r.nota}] : []);
+  for (const x of list){ const l = doc.splitTextToSize(PDFSAFE('- ' + trabTxt(x)), 184); if (y + l.length*4.5 > 280){ doc.addPage(); y = 16; } doc.text(l, 14, y); y += l.length*4.5 + 1.5; }
+  y += 4; y = await pdfFotos(doc, y, S.fotos.filter(f => f.servicio === r.id));
+  pdfSign(doc, y, 'Firma de quien hizo el service', 'Firma del supervisor');
+  await save(`Service_${e ? e.id : 'equipo'}_${(r.fecha || r.at).slice(0,10)}.pdf`, doc);
+}
+function formItems(){ const e = eqById(F.eq); return items(e).filter(i => F.kind === 'checklist' || i.f === F.f); }
+const defVal = i => i.e === 'DOC' ? 'V' : i.e === 'NUM' ? '' : 'B';
+function renderForm(){
+  const e = eqById(F.eq); if (!e) return '';
+  let h = `<button class="link" data-act="cancel-form">‹ Volver sin guardar</button>`;
+  h += `<div><p class="hint mono">${esc((ROUT[e.rutina]||{}).form || '')}</p><h1>${F.kind === 'prev' ? 'Preventivo' : 'Check-list'} · ${esc(e.name)}</h1><p class="muted">${esc(fd(new Date().toISOString()))} · ${esc(who(me))}</p></div>`;
+  if (F.kind === 'prev'){ const fs = freqs(e); if (fs.length > 1) h += `<div class="field"><label>Frecuencia</label><div class="choice">${fs.map(f => `<button type="button" data-act="pick-f" data-v="${esc(f)}" aria-pressed="${F.f === f}">${esc(f)}</button>`).join('')}</div></div>`; }
+  if (F.kind === 'checklist' && e.familia !== 'autoelevador'){
+    h += `<div class="field"><label>¿Por qué hacés el check-list?</label><div class="choice"><button type="button" data-act="motivo" data-v="lunes" aria-pressed="${F.motivo === 'lunes'}">Control del lunes</button><button type="button" data-act="motivo" data-v="viaje" aria-pressed="${F.motivo === 'viaje'}">Viaje de más de 60 km</button></div><p class="hint">Para movimientos locales (menos de 60 km) no hace falta.</p></div>`;
+    if (F.motivo === 'viaje') h += `<div class="field"><label for="f-origen">Origen</label><input id="f-origen" type="text" value="${esc(F.origen)}" placeholder="Ej.: base"></div><div class="field"><label>Destino</label><div class="choice">${['Campo','Añelo','Otro'].map(d => `<button type="button" data-act="destino" data-v="${d}" aria-pressed="${F.destino === d}">${d}</button>`).join('')}</div>${F.destino === 'Otro' ? `<input id="f-dotro" type="text" value="${esc(F.destinoOtro)}" placeholder="¿Adónde?">` : ''}</div>`;
+  }
+  if (e.medidor) h += `<div class="field"><label for="f-lect">${e.medidor === 'h' ? 'Horas del horómetro' : 'Kilómetros del odómetro'}</label><input id="f-lect" class="big-in" type="number" inputmode="numeric" value="${esc(F.lectura)}" placeholder="${fmt(curReading(e))}"><div class="hint" id="h-lect"></div><label class="row" id="r-conf" hidden style="justify-content:flex-start"><input type="checkbox" id="f-conf" style="width:22px;height:22px"> Confirmo que la lectura es correcta</label></div>`;
+  h += `<p class="muted small">Todo empieza en <b>Bien</b> o <b>Vigente</b>: tocá solo lo que no está bien.</p>`;
+  let sec = null;
+  for (const it of formItems()){
+    if (it.s !== sec){ if (sec !== null) h += `</section>`; sec = it.s; h += `<section class="sec"><h2>${esc(sec)}</h2>`; }
+    const v = F.ans[it.k] ?? defVal(it);
+    const vv = it.e === 'NUM' ? numState(it, F.val[it.k]) : v;
+    const cls = vv === 'R' ? 'r' : (vv === 'M' || vv === 'X' || vv === 'N') ? 'm' : '';
+    h += `<div class="q ${cls}" data-q="${esc(it.k)}"><div class="q-t">${it.g ? '<span class="seg">Seguridad</span>' : ''}<b>${esc(it.t)}</b>${it.a ? `<span>${esc(it.a)}</span>` : ''}</div>`;
+    if (it.e === 'NUM') h += `<input type="number" inputmode="decimal" data-num="${esc(it.k)}" value="${esc(F.val[it.k] ?? '')}" placeholder="${it.mn != null || it.mx != null ? (it.mn != null ? 'mín. ' + it.mn : '') + (it.mn != null && it.mx != null ? ' · ' : '') + (it.mx != null ? 'máx. ' + it.mx : '') : 'valor'}${it.u ? ' ' + esc(it.u) : ''}">`;
+    else { const o = OPTS[it.e] || OPTS.BRM; h += `<div class="opts" style="--n:${o.length}" role="group" aria-label="${esc(it.t)}">${o.map(([ov,ol]) => `<button type="button" data-act="ans" data-k="${esc(it.k)}" data-v="${ov}" aria-pressed="${v === ov}">${ol}</button>`).join('')}</div>`; }
+    h += fotoArea(it.k) + `</div>`;
+  }
+  if (sec !== null) h += `</section>`;
+  h += `<div class="field"><label for="f-obs">Observaciones</label><textarea id="f-obs" placeholder="Detalle de lo que está Regular o Mal">${esc(F.obs)}</textarea></div>
+    <div class="hint" id="h-sum"></div>
+    <button class="btn big primary" id="b-send" data-act="send-form">Guardar</button><div class="hint" id="h-err" role="alert"></div>`;
+  return h;
+}
+function numState(it, raw){ if (raw === '' || raw == null) return ''; const n = Number(raw); if (!isFinite(n)) return ''; if ((it.mn != null && n < it.mn) || (it.mx != null && n > it.mx)) return 'M'; return 'B'; }
+function formDesv(){
+  const out = [];
+  for (const it of formItems()){
+    let v = it.e === 'NUM' ? numState(it, F.val[it.k]) : (F.ans[it.k] ?? defVal(it));
+    if (['R','M','X','N'].includes(v)){ const grav = v === 'R' ? 'media' : 'alta'; out.push({it, v, grav}); }
+  }
+  return out;
+}
+function updateForm(){
+  if (!F || V.screen !== 'form') return;
+  const e = eqById(F.eq); const btn = document.getElementById('b-send'); if (!btn) return;
+  let ok = true, why = '';
+  if (F.kind === 'checklist' && !F.motivo){ ok = false; why = 'Elegí por qué hacés el check-list'; }
+  if (F.motivo === 'viaje' && (!F.origen.trim() || !F.destino || (F.destino === 'Otro' && !F.destinoOtro.trim()))){ ok = false; why = why || 'Completá origen y destino'; }
+  if (e.medidor){
+    const hl = document.getElementById('h-lect'), rc = document.getElementById('r-conf'), cur = curReading(e) || 0, v = F.lectura === '' ? null : Number(F.lectura);
+    let need = false;
+    if (v == null || !isFinite(v)){ ok = false; why = why || 'Escribí los ' + (e.medidor === 'h' ? 'horas' : 'km'); hl.className = 'hint'; hl.textContent = 'Última lectura: ' + fmt(cur); }
+    else if (v < cur){ ok = false; why = why || 'Revisá la lectura'; hl.className = 'hint bad'; hl.textContent = 'No puede ser menor que la última lectura (' + fmt(cur) + ').'; }
+    else { const w = weeklyUse(e) || 0, lim = Math.max(3*w, e.medidor === 'h' ? 100 : 2000), j = v - cur; if (cur && j > lim){ need = true; hl.className = 'hint bad'; hl.textContent = 'Son ' + fmt(j) + ' más que la última lectura. Si está bien, confirmalo.'; if (!F.confirm){ ok = false; why = why || 'Confirmá la lectura'; } } else { hl.className = 'hint'; hl.textContent = cur ? '+' + fmt(j) + ' desde la última lectura.' : 'Primera lectura de esta unidad.'; } }
+    rc.hidden = !need; if (!need) F.confirm = false;
+  }
+  const missingNum = formItems().filter(i => i.e === 'NUM' && (F.val[i.k] ?? '') === '');
+  if (missingNum.length){ ok = false; why = why || 'Completá: ' + missingNum.map(i => i.t).join(', '); }
+  const d = formDesv(), g = d.filter(x => x.grav === 'alta');
+  const hs = document.getElementById('h-sum');
+  hs.className = g.length ? 'hint bad' : 'hint';
+  const rg = d.filter(x => x.grav !== 'alta');
+  hs.textContent = d.length ? `${d.length} ítem(s) con desvío: se abre un correctivo por cada uno y se avisa al supervisor por mail.` + (g.length ? ` En MAL (${g.map(x => x.it.t).join(', ')}): el equipo NO se puede usar${F.motivo === 'viaje' ? ' ni salir de viaje' : ''}.` : '') + (rg.length ? ` En REGULAR (${rg.map(x => x.it.t).join(', ')}): se puede usar con precaución.` : '') : 'Todo bien.';
+  btn.disabled = !ok || F.busy || readOnly();
+  btn.textContent = F.busy ? 'Guardando…' : ok ? (F.kind === 'prev' ? 'Guardar preventivo' : 'Guardar check-list') : why;
+}
+function writeErr(err){ if (err && err.code === 'invalid_argument') return 'No tenés permiso para guardar esto.'; if (err && err.code === 'quota_exceeded') return 'La base de datos está llena. Avisá al supervisor.'; return 'No se pudo guardar. Revisá la conexión y probá de nuevo.'; }
+async function sendForm(){
+  const e = eqById(F.eq); F.busy = true; updateForm();
+  try {
+    const at = new Date().toISOString(), d = formDesv(), its = formItems();
+    const answers = {}, valores = {};
+    for (const it of its){ if (it.e === 'NUM'){ valores[it.k] = Number(F.val[it.k]); answers[it.k] = numState(it, F.val[it.k]); } else answers[it.k] = F.ans[it.k] ?? defVal(it); }
+    const destino = F.destino === 'Otro' ? F.destinoOtro.trim() : F.destino;
+    const rec = {tipo: F.kind === 'prev' ? 'preventivo' : 'checklist', equipo:e.id, at, by:me, answers, valores, obs:F.obs.trim(), desvios:d.length, graves:d.filter(x => x.grav === 'alta').length};
+    if (F.kind === 'prev') rec.frecuencia = F.f; else { rec.motivo = F.motivo; if (F.motivo === 'viaje'){ rec.origen = F.origen.trim(); rec.destino = destino; } }
+    if (e.medidor) rec.lectura = Number(F.lectura);
+    const ref = await db.collection('registros').add(rec);
+    for (const x of d){
+      const cref = await db.collection('correctivos').add({equipo:e.id, at, by:me, origen: F.kind === 'prev' ? 'preventivo' : 'checklist', registro:ref.id, item:x.it.t, tipo:x.it.s, grav:x.grav, fuera:x.grav === 'alta',
+        desc: `${x.it.s && x.it.s !== 'Rutina' ? x.it.s + ' > ' : ''}${x.it.t}: ${x.it.e === 'NUM' ? (F.val[x.it.k] + (x.it.u ? ' ' + x.it.u : '') + ' (fuera de rango)') : LBL[x.v]}${rec.obs ? '. Obs.: ' + rec.obs : ''}`.slice(0, 600), reparado:false});
+      for (const f of (F.fotos[x.it.k] || [])) queueFoto(f.data, {equipo:e.id, registro:ref.id, correctivo:cref.id, item:x.it.t, at});
+    }
+    if (d.length) queueAviso({registro: ref.id});
+    V.done = {fotos: d.reduce((n, x) => n + (F.fotos[x.it.k] || []).length, 0), kind:'reg', id:ref.id, rec:{...rec, id:ref.id}, graves:rec.graves, desv:d.length, viaje:F.motivo === 'viaje'};
+    F = null; V.screen = 'done'; render(true); window.scrollTo({top:0});
+  } catch(err){ F.busy = false; updateForm(); const el = document.getElementById('h-err'); if (el){ el.className = 'hint bad'; el.textContent = writeErr(err); } }
+}
+
+/* ---------- Correctivo ---------- */
+function startCor(e){ F = {fotos:{}, eq:e.id, kind:'cor', tipo:null, grav:null, desc:'', reparado:null, trabajo:'', repuestos:'', horas:'', busy:false}; V.screen = 'cor'; V.msg = null; render(true); window.scrollTo({top:0}); }
+function renderCorForm(){
+  const e = eqById(F.eq);
+  return `<button class="link" data-act="cancel-form">‹ Volver sin guardar</button>
+  <div><h1>Correctivo · ${esc(e.name)}</h1><p class="muted">${fd(new Date().toISOString())} · ${esc(who(me))}</p></div>
+  <div class="field"><label>1. ¿Qué tipo de falla?</label><div class="choice">${TIPOS.map(t => `<button type="button" data-act="c-tipo" data-v="${esc(t)}" aria-pressed="${F.tipo === t}">${esc(t)}</button>`).join('')}</div></div>
+  <div class="field"><label>2. ¿Qué tan grave es?</label><div class="choice">
+    <button type="button" class="g-alta" data-act="c-grav" data-v="alta" aria-pressed="${F.grav === 'alta'}">Grave<br><span class="small">No usar el equipo</span></button>
+    <button type="button" class="g-media" data-act="c-grav" data-v="media" aria-pressed="${F.grav === 'media'}">Importante<br><span class="small">Revisar en 24 a 48 h</span></button>
+    <button type="button" class="g-baja" data-act="c-grav" data-v="baja" aria-pressed="${F.grav === 'baja'}">Leve<br><span class="small">Próximo preventivo</span></button></div></div>
+  <div id="c-grave"></div>
+  <div class="field"><label for="c-desc">3. ¿Qué pasó?</label><textarea id="c-desc" placeholder="Ej.: pierde aceite la bomba hidráulica">${esc(F.desc)}</textarea></div>
+  <div class="field"><label>Fotos (opcional, hasta 3)</label>${fotoArea('_', true)}</div>
+  <div class="field"><label>4. ¿Ya quedó reparado?</label><div class="choice"><button type="button" data-act="c-rep" data-v="no" aria-pressed="${F.reparado === false}">No, queda pendiente</button><button type="button" data-act="c-rep" data-v="si" aria-pressed="${F.reparado === true}">Sí, ya lo reparé</button></div></div>
+  ${F.reparado ? `<div class="field"><label for="c-trab">Trabajo realizado</label><textarea id="c-trab">${esc(F.trabajo)}</textarea></div><div class="field"><label for="c-rpu">Repuestos usados</label><input id="c-rpu" type="text" value="${esc(F.repuestos)}"></div><div class="field"><label for="c-hs">Horas de trabajo</label><input id="c-hs" type="number" inputmode="decimal" value="${esc(F.horas)}"></div>` : ''}
+  <button class="btn big primary" id="b-send" data-act="send-cor">Guardar correctivo</button><div class="hint" id="h-err" role="alert"></div>`;
+}
+function guardBox(){ const ph = S.cfg.telefono; return `<div class="banner bad"><b>Hay ítems en MAL: no uses el equipo.</b> Señalizalo con tarjeta roja y avisá ahora al supervisor.${ph ? `<div class="phone" style="margin-top:6px">${esc(ph)}</div>` : ''}</div>`; }
+function updateCor(){
+  if (!F || V.screen !== 'cor') return; const btn = document.getElementById('b-send'); if (!btn) return;
+  document.getElementById('c-grave').innerHTML = F.grav === 'alta' ? guardBox() : '';
+  const ok = F.tipo && F.grav && F.desc.trim() && F.reparado !== null && (!F.reparado || F.trabajo.trim());
+  btn.disabled = !ok || F.busy || readOnly();
+  btn.textContent = F.busy ? 'Guardando…' : ok ? 'Guardar correctivo' : !F.tipo ? 'Elegí el tipo de falla' : !F.grav ? 'Elegí la gravedad' : !F.desc.trim() ? 'Contá qué pasó' : F.reparado === null ? 'Indicá si ya quedó reparado' : 'Contá qué trabajo hiciste';
+}
+async function sendCor(){
+  const e = eqById(F.eq); F.busy = true; updateCor();
+  try {
+    const rec = {equipo:e.id, at:new Date().toISOString(), by:me, origen:'reporte', tipo:F.tipo, grav:F.grav, fuera:F.grav === 'alta', desc:F.desc.trim(), reparado:!!F.reparado};
+    if (F.reparado){ rec.trabajo = F.trabajo.trim(); rec.repuestos = F.repuestos.trim(); if (F.horas !== '') rec.horas = Number(F.horas); }
+    const ref = await db.collection('correctivos').add(rec);
+    for (const f of (F.fotos._ || [])) queueFoto(f.data, {equipo:e.id, correctivo:ref.id, item:rec.tipo, at:rec.at});
+    const nf = (F.fotos._ || []).length;
+    queueAviso({correctivo: ref.id});
+    V.done = {fotos:nf, kind:'cor', id:ref.id, rec:{...rec, id:ref.id}, graves: rec.grav === 'alta' && !rec.reparado ? 1 : 0};
+    F = null; V.screen = 'done'; render(true); window.scrollTo({top:0});
+  } catch(err){ F.busy = false; updateCor(); const el = document.getElementById('h-err'); if (el){ el.className = 'hint bad'; el.textContent = writeErr(err); } }
+}
+function renderPerfil(){
+  return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
+  <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
+  <button class="btn primary" data-act="save-name">Guardar nombre</button>
+  <section class="card"><h3>Supervisor o coordinador</h3>
+   ${canEdit ? `<p>En este celular estás como supervisor.</p><div class="actions"><button class="btn sm" data-act="toggle-view">${V.asOp ? 'Volver a la vista de supervisor' : 'Ver la app como operador'}</button><button class="btn sm danger" data-act="sup-out">Salir del perfil supervisor</button></div>`
+     : `<p class="small muted">Con la clave de supervisor tenés acceso completo: tablero, cierre de correctivos, equipos, QR y services.</p><div class="field"><label for="p-pin">Clave</label><input id="p-pin" type="password" inputmode="numeric" autocomplete="off"></div><div class="hint" id="p-err"></div><button class="btn sm" data-act="sup-in">Entrar como supervisor</button>`}</section>
+  <section class="card"><h3>Instalar la app en el celular</h3><p class="small"><b>Android (Chrome):</b> menú ⋮ › <b>Instalar aplicación</b>. <b>iPhone (Safari):</b> botón Compartir › <b>Agregar a inicio</b>.</p>${deferredPrompt ? '<button class="btn sm primary" data-act="install">Instalar ahora</button>' : ''}</section>
+  ${me ? '<button class="link" data-act="home">‹ Volver</button>' : ''}`;
+}
+function renderDone(){
+  const d = V.done || {}, e = eqById(d.rec && d.rec.equipo), mp = monthProgress(monthStart(new Date()));
+  const bad = d.graves > 0;
+  const title = d.kind === 'cor' ? 'Correctivo guardado' : d.rec && d.rec.tipo === 'preventivo' ? 'Preventivo guardado' : (d.viaje ? (bad ? 'NO salir de viaje' : 'Check-list guardado. Buen viaje') : 'Check-list guardado');
+  return `<div class="done"><div class="tick ${bad ? 'bad' : ''}"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${bad ? 'M12 6v8M12 18h.01' : 'M5 12l5 5L20 7'}"/></svg></div>
+    <h1>${esc(title)}</h1><p class="muted">${esc(e ? e.name : '')} · ${fdt(d.rec && d.rec.at)}</p>
+    ${d.desv ? `<p>Se abrieron ${d.desv} correctivo(s) para el taller.</p>` : ''}
+    ${outbox.length ? '<p class="hint">Sin señal: quedó guardado en el celular y se envía solo cuando vuelva la conexión.</p>' : ''}
+    ${d.fotos ? `<p>📷 ${d.fotos} foto(s) adjuntada(s).</p>` : ''}
+    ${bad ? guardBox() : d.desv ? '<div class="banner"><b>Se puede usar con precaución.</b> Hay ítems en Regular: el supervisor ya fue avisado por mail.</div>' : ''}
+    ${d.rec && d.rec.tipo === 'preventivo' ? `<p>Avance de preventivos del mes: <b>${mp.pct}%</b> (${mp.done} de ${mp.total})${mp.finished ? ' · ¡terminados!' : ''}</p>` : ''}</div>
+  <button class="btn primary" data-act="${d.kind === 'cor' ? 'pdf-cor' : 'pdf-reg'}" data-id="${esc(d.id)}">Descargar respaldo en PDF</button>
+  <button class="btn big" data-act="home">Listo</button>`;
+}
+
+/* ---------- PDF ---------- */
+async function ensureNames(){}
+function downloadBlob(name, blob){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+function pdfDoc(){ if (!window.jspdf) throw new Error('nolib'); return new window.jspdf.jsPDF({unit:'mm', format:'a4'}); }
+const PDFSAFE = s => String(s ?? '').replace(/[›→≤≥·]/g, m => ({'›':'>','→':'->','≤':'<=','≥':'>=','·':'-'}[m]));
+function pdfHeader(doc, title, code, y0){
+  doc.setDrawColor(0); doc.setLineWidth(0.4); doc.rect(12, 10, 186, 22);
+  doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.text(PDFSAFE(title), 16, 19);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.text(PDFSAFE(code || ''), 16, 26);
+  doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.text('FATZE  |  MATRA', 194, 19, {align:'right'});
+  return 38;
+}
+function pdfKV(doc, y, pairs){
+  doc.setFontSize(10);
+  for (let i = 0; i < pairs.length; i += 2){
+    for (let j = 0; j < 2 && i+j < pairs.length; j++){ const [k,v] = pairs[i+j]; const x = 12 + j*93; doc.setFont('helvetica','bold'); doc.text(PDFSAFE(k) + ':', x, y); doc.setFont('helvetica','normal'); doc.text(PDFSAFE(v), x + doc.getTextWidth(PDFSAFE(k) + ': ') , y); }
+    y += 6;
+  }
+  return y + 2;
+}
+function pdfItems(doc, y, its, getRes, blank){
+  const colRes = 150, colEnd = 198;
+  const newPage = () => { doc.addPage(); return 16; };
+  doc.setFillColor(230,230,230); doc.rect(12, y, 186, 7, 'F'); doc.setFont('helvetica','bold'); doc.setFontSize(9);
+  doc.text('Item', 14, y+5); doc.text(blank ? 'B   R   M' : 'Resultado', colRes + 2, y+5); y += 7;
+  let sec = null;
+  for (const it of its){
+    if (it.s !== sec){ sec = it.s; if (y > 270) y = newPage(); doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.text(PDFSAFE(sec), 14, y+5); y += 7; }
+    doc.setFont('helvetica','normal'); doc.setFontSize(9);
+    const lines = doc.splitTextToSize(PDFSAFE(it.t + (it.g ? ' (seguridad)' : '')), colRes - 18);
+    const hgt = Math.max(7, lines.length*4.2 + 3);
+    if (y + hgt > 282) y = newPage();
+    doc.setDrawColor(180); doc.setLineWidth(0.2); doc.rect(12, y, 186, hgt); doc.line(colRes, y, colRes, y+hgt);
+    doc.text(lines, 14, y+4.8);
+    if (blank){ if (it.e === 'NUM') doc.text('Valor: ________', colRes+2, y+4.8); else { const o = OPTS[it.e] || OPTS.BRM; doc.text(o.map(x => '[  ] ' + x[1]).join('  '), colRes+2, y+4.8, {maxWidth: colEnd - colRes - 3}); } }
+    else { const r = getRes(it); const bad = ['R','M','X','N'].includes(r.code); if (bad) doc.setFont('helvetica','bold'); doc.text(PDFSAFE(r.text), colRes+2, y+4.8, {maxWidth: colEnd - colRes - 3}); doc.setFont('helvetica','normal'); }
+    y += hgt;
+  }
+  return y + 4;
+}
+function pdfSign(doc, y, label1, label2){
+  if (y > 255) { doc.addPage(); y = 20; }
+  doc.setFontSize(9); doc.setDrawColor(0); doc.line(20, y+14, 90, y+14); doc.line(120, y+14, 190, y+14);
+  doc.text(PDFSAFE(label1), 20, y+19); doc.text(PDFSAFE(label2), 120, y+19);
+  doc.setFontSize(7.5); doc.setTextColor(120); doc.text('Respaldo generado por la app de Mantenimiento el ' + fdt(new Date().toISOString()), 12, 290); doc.setTextColor(0);
+}
+async function save(filename, doc){ downloadBlob(filename, new Blob([doc.output('arraybuffer')], {type:'application/pdf'})); }
+async function pdfReg(id){
+  const r = S.reg.find(x => x.id === id) || (V.done && V.done.id === id ? V.done.rec : null); if (!r) return;
+  const e = eqById(r.equipo); await ensureNames([r.by]);
+  const doc = pdfDoc(); const R = ROUT[e.rutina] || {items:[]};
+  let y = pdfHeader(doc, r.tipo === 'preventivo' ? 'RUTINA DE MANTENIMIENTO PREVENTIVO' : 'CHEQUEO VEHICULO LIVIANO/PESADO', R.form + ' Rev. 0');
+  const pairs = [['Equipo', e.name], ['Empresa', empOf(e) === 'COMUN' ? 'Comun FATZE y MATRA' : empOf(e)], ['Fecha', fdt(r.at)], ['Realizado por', who(r.by)]];
+  if (r.tipo === 'preventivo') pairs.push(['Frecuencia', r.frecuencia]);
+  else { pairs.push(['Motivo', r.motivo === 'viaje' ? 'Viaje de mas de 60 km' : 'Control del lunes']); if (r.motivo === 'viaje') pairs.push(['Origen / destino', (r.origen||'') + ' -> ' + (r.destino||'')]); }
+  if (r.lectura) pairs.push([e.medidor === 'h' ? 'Horas' : 'Km', fmt(r.lectura)]);
+  if (e.dominio) pairs.push(['Dominio', e.dominio]);
+  y = pdfKV(doc, y, pairs);
+  const its = R.items.filter(i => r.tipo === 'checklist' || i.f === r.frecuencia);
+  y = pdfItems(doc, y, its, it => { const c = (r.answers||{})[it.k]; if (it.e === 'NUM') return {code:c, text: (r.valores && r.valores[it.k] != null ? r.valores[it.k] + (it.u ? ' ' + it.u : '') : '-') + (c === 'M' ? ' (fuera de rango)' : '')}; return {code:c, text: LBL[c] || '-'}; });
+  doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text('Observaciones:', 12, y); doc.setFont('helvetica','normal'); doc.setFontSize(9);
+  const ol = doc.splitTextToSize(PDFSAFE(r.obs || '-'), 186); doc.text(ol, 12, y+5); y += 5 + ol.length*4.2;
+  doc.text(PDFSAFE(`Desvíos: ${r.desvios || 0} (graves: ${r.graves || 0}). Cada desvío abrió un correctivo.`), 12, y+3); y += 8;
+  y = await pdfFotos(doc, y, S.fotos.filter(f => f.registro === r.id));
+  pdfSign(doc, y, 'Firma de quien realizó', 'Firma del supervisor');
+  await save(`${r.tipo === 'preventivo' ? 'Preventivo' : 'Checklist'}_${e.id}_${r.at.slice(0,10)}.pdf`, doc);
+}
+async function pdfCor(id){
+  const c = S.cor.find(x => x.id === id) || (V.done && V.done.id === id ? V.done.rec : null); if (!c) return;
+  const e = eqById(c.equipo), cl = S.cie[c.id]; await ensureNames([c.by, cl && cl.by]);
+  const doc = pdfDoc(); let y = pdfHeader(doc, 'REGISTRO DE MANTENIMIENTO CORRECTIVO', 'Respaldo de la app de Mantenimiento');
+  y = pdfKV(doc, y, [['Equipo', e ? e.name : c.equipo], ['Empresa', e ? (empOf(e) === 'COMUN' ? 'Comun FATZE y MATRA' : empOf(e)) : '-'], ['Fecha', fdt(c.at)], ['Cargado por', who(c.by)], ['Tipo de falla', c.tipo || c.item || '-'], ['Gravedad', GRAV[c.grav] || '-'], ['Origen', c.origen === 'reporte' ? 'Reporte directo' : c.origen === 'checklist' ? 'Check-list' : 'Preventivo'], ['Fuera de servicio', c.fuera ? 'Si' : 'No']]);
+  const block = (t, v) => { doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text(PDFSAFE(t), 12, y); doc.setFont('helvetica','normal'); doc.setFontSize(9.5); const l = doc.splitTextToSize(PDFSAFE(v || '-'), 186); doc.text(l, 12, y+5); y += 9 + l.length*4.3; };
+  block('Descripción de la falla:', c.desc);
+  block('Trabajo realizado:', (cl && cl.trabajo) || c.trabajo || 'Pendiente');
+  block('Repuestos:', (cl && cl.repuestos) || c.repuestos || '-');
+  if (c.horas) block('Horas de trabajo:', String(c.horas));
+  y = await pdfFotos(doc, y, S.fotos.filter(f => f.correctivo === c.id));
+  block('Estado:', cl ? `Cerrado el ${fdt(cl.at)} por ${who(cl.by)}` : c.reparado ? 'Reparado, pendiente de cierre del supervisor' : 'Abierto');
+  pdfSign(doc, y, 'Firma de quien reparó', 'Firma del supervisor (cierre)');
+  await save(`Correctivo_${(e ? e.id : 'equipo')}_${c.at.slice(0,10)}.pdf`, doc);
+}
+async function pdfBlank(list){
+  const doc = pdfDoc(); let first = true;
+  for (const e of list){
+    const R = ROUT[e.rutina] || {items:[]}; const groupsF = isVeh(e) ? [null] : freqs(e);
+    for (const f of groupsF){
+      if (!first) doc.addPage(); first = false;
+      let y = pdfHeader(doc, isVeh(e) ? 'CHEQUEO VEHICULO LIVIANO/PESADO' : 'RUTINA DE MANTENIMIENTO PREVENTIVO', R.form + ' Rev. 0 - respaldo en papel');
+      y = pdfKV(doc, y, [['Equipo', e.name], ['Empresa', empOf(e) === 'COMUN' ? 'Comun FATZE y MATRA' : empOf(e)], ['Fecha', '____/____/______'], ['Realizado por', '______________________'], [isVeh(e) ? 'Km / horas' : 'Frecuencia', isVeh(e) ? '____________' : f]]);
+      y = pdfItems(doc, y, R.items.filter(i => isVeh(e) || i.f === f), null, true);
+      doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text('Observaciones:', 12, y); doc.setDrawColor(180); for (let k = 1; k <= 3; k++) doc.line(12, y + k*7, 198, y + k*7);
+      pdfSign(doc, y + 22, 'Firma de quien realizó', 'Cargado en la app por / fecha');
+    }
+  }
+  await save(list.length === 1 ? `Planilla_${list[0].id}.pdf` : 'Planillas_respaldo_todos.pdf', doc);
+}
+async function pdfQR(list){
+  if (typeof qrcode === 'undefined'){ flash('No se pudo cargar el generador de QR. Revisá la conexión.', 'bad'); return; }
+  const doc = pdfDoc(); const cw = 93, ch = 92;
+  list.forEach((e, i) => {
+    const k = i % 6; if (i && !k) doc.addPage();
+    const x0 = 12 + (k % 2)*cw, y0 = 12 + Math.floor(k/2)*ch;
+    doc.setDrawColor(150); doc.setLineWidth(0.3); doc.rect(x0, y0, cw-4, ch-4);
+    const m = qrMatrix(eqUrl(e)), n = m.length, size = 55, cell = size/n, qx = x0 + (cw-4-size)/2, qy = y0 + 6;
+    doc.setFillColor(0,0,0); for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) doc.rect(qx + c*cell, qy + r*cell, cell + 0.02, cell + 0.02, 'F');
+    doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.text(PDFSAFE(e.name), x0 + (cw-4)/2, qy + size + 9, {align:'center', maxWidth: cw-10});
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.text(PDFSAFE((empOf(e) === 'COMUN' ? 'Comun FATZE y MATRA' : empOf(e)) + ' - ' + FAM[e.familia]), x0 + (cw-4)/2, qy + size + 15, {align:'center'});
+    doc.text('Escanear con la camara: preventivo, check-list o correctivo', x0 + (cw-4)/2, qy + size + 20, {align:'center', maxWidth: cw-10});
+  });
+  await save(list.length === 1 ? `QR_${list[0].id}.pdf` : 'QR_equipos.pdf', doc);
+}
+async function exportCsv(){
+  await ensureNames([...S.reg.map(r => r.by), ...S.cor.map(c => c.by), ...Object.values(S.cie).map(c => c.by)]);
+  const rows = [['Fecha','Equipo','Empresa','Tipo','Detalle','Lectura','Desvios','Graves','Realizado por','Estado']];
+  for (const x of events(null)){ const r = x.r, e = eqById(r.equipo);
+    if (x.kind === 'preventivo' || x.kind === 'checklist') rows.push([fdt(r.at), e ? e.name : r.equipo, e ? EMPL[empOf(e)] : '', x.kind === 'preventivo' ? 'Preventivo ' + r.frecuencia : 'Check-list ' + (r.motivo === 'viaje' ? 'viaje ' + (r.destino||'') : 'lunes'), r.obs || '', r.lectura || '', r.desvios || 0, r.graves || 0, who(r.by), '']);
+    else if (x.kind === 'cor') rows.push([fdt(r.at), e ? e.name : r.equipo, e ? EMPL[empOf(e)] : '', 'Correctivo ' + (GRAV[r.grav]||''), r.desc || '', '', '', r.grav === 'alta' ? 1 : 0, who(r.by), {abierto:'Abierto',validar:'Reparado a validar',cerrado:'Cerrado'}[corStatus(r)]]);
+    else if (x.kind === 'serv') rows.push([fd(r.fecha || r.at), e ? e.name : r.equipo, e ? EMPL[empOf(e)] : '', 'Service ' + r.servicio, [r.taller, r.detalle || r.nota].filter(Boolean).join(' | '), r.lectura || '', '', '', who(r.by), '']);
+  }
+  const csv = '﻿' + rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g,'""') + '"').join(';')).join('\r\n');
+  downloadBlob('Historial_mantenimiento.csv', new Blob([csv], {type:'text/csv;charset=utf-8'}));
+}
+
+/* ---------- Acciones ---------- */
+function flash(t, k){ V.msg = {t, k}; clearTimeout(flash.t); flash.t = setTimeout(() => { V.msg = null; render(); }, 6000); render(true); }
+function goHome(){ F = null; V.tf = null; V.screen = 'home'; V.eq = null; try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} render(true); window.scrollTo({top:0}); }
+function openEq(id){ F = null; V.tf = null; V.screen = 'equipo'; V.eq = id; try { history.replaceState(null, '', '#' + id); } catch(e){} render(true); window.scrollTo({top:0}); }
+const withPdf = fn => Promise.resolve().then(fn).catch(err => flash(err && err.message === 'nolib' ? 'No se pudo cargar el generador de PDF. Revisá la conexión.' : 'No se pudo armar el PDF.', 'bad'));
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, id = b.dataset.id;
+  if (a === 'perfil'){ F = null; V.tf = null; V.screen = 'perfil'; render(true); window.scrollTo({top:0}); return; }
+  if (a === 'save-name'){ const n = document.getElementById('p-name').value.trim().replace(/\s+/g, ' ').slice(0, 60); const er = document.getElementById('p-nerr');
+    if (n.length < 3){ er.className = 'hint bad'; er.textContent = 'Escribí tu nombre y apellido.'; return; }
+    me = n; LS.set('nombre', n); if (V.pendingEq){ const id = V.pendingEq; V.pendingEq = null; openEq(id); } else goHome(); return; }
+  if (a === 'sup-in'){ const pin = document.getElementById('p-pin').value.trim(), er = document.getElementById('p-err'); er.className = 'hint'; er.textContent = 'Verificando…';
+    call({action:'checkPin', pin}).then(j => { if (j.sup){ supPin = pin; LS.set('pin', pin); canEdit = true; V.asOp = false; goHome(); flash('Entraste como supervisor.'); } else { er.className = 'hint bad'; er.textContent = 'Clave incorrecta.'; } })
+      .catch(() => { er.className = 'hint bad'; er.textContent = 'Sin conexión: para entrar como supervisor hace falta señal.'; }); return; }
+  if (a === 'sup-out'){ supPin = ''; LS.set('pin', ''); canEdit = false; V.asOp = false; goHome(); return; }
+  if (a === 'install'){ if (deferredPrompt){ deferredPrompt.prompt(); deferredPrompt.userChoice.finally(() => { deferredPrompt = null; render(true); }); } return; }
+  if (a === 'toggle-view'){ if (canEdit){ V.asOp = !V.asOp; goHome(); } return; }
+  if (a === 'tab'){ V.tab = b.dataset.k; goHome(); return; }
+  if (a === 'home'){ goHome(); return; }
+  if (a === 'open'){ openEq(id); return; }
+  if (a === 'task'){ const e = eqById(id); if (b.dataset.k === 'check') startForm(e, 'checklist'); else startForm(e, 'prev', b.dataset.f); return; }
+  if (a === 'start-check'){ startForm(eqById(id), 'checklist'); return; }
+  if (a === 'start-prev'){ startForm(eqById(id), 'prev'); return; }
+  if (a === 'start-cor'){ startCor(eqById(id)); return; }
+  if (a === 'cancel-form'){ const e = F && F.eq; F = null; if (e) openEq(e); else goHome(); return; }
+  if (a === 'pick-f'){ F.f = b.dataset.v; F.ans = {}; F.val = {}; render(true); return; }
+  if (a === 'motivo'){ F.motivo = b.dataset.v; render(true); return; }
+  if (a === 'destino'){ F.destino = b.dataset.v; render(true); return; }
+  if (a === 'ans'){ F.ans[b.dataset.k] = b.dataset.v; const q = b.closest('.q'); q.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); const v = b.dataset.v; q.classList.toggle('r', v === 'R'); q.classList.toggle('m', v === 'M' || v === 'X' || v === 'N'); updateForm(); return; }
+  if (a === 'send-form'){ if (!b.disabled) sendForm(); return; }
+  if (a === 'c-tipo'){ F.tipo = b.dataset.v; document.querySelectorAll('[data-act="c-tipo"]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); updateCor(); return; }
+  if (a === 'c-grav'){ F.grav = b.dataset.v; document.querySelectorAll('[data-act="c-grav"]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); updateCor(); return; }
+  if (a === 'c-rep'){ F.reparado = b.dataset.v === 'si'; render(true); return; }
+  if (a === 'send-cor'){ if (!b.disabled) sendCor(); return; }
+  if (a === 'emp'){ V.emp = b.dataset.v; V.hist = ''; render(true); return; }
+  if (a === 'month'){ V.month = addMonths(V.month, Number(b.dataset.d)); render(true); return; }
+  if (a === 'close'){ V.tf = {t:'close', id}; render(true); const t = document.getElementById('t-trab'); if (t) t.focus(); return; }
+  if (a === 'confirm-close'){ const trabajo = document.getElementById('t-trab').value.trim(), repuestos = document.getElementById('t-rep').value.trim(); if (!trabajo){ document.getElementById('t-trab').focus(); return; }
+    db.doc('cierres/' + id).set({at:new Date().toISOString(), by:me, trabajo, repuestos}).then(() => { V.tf = null; flash('Correctivo cerrado. El equipo quedó liberado.'); }).catch(err => { V.tf = null; flash(writeErr(err), 'bad'); }); return; }
+  if (a === 'del-foto'){ const k = b.dataset.k, i = Number(b.dataset.i); if (F && F.fotos[k]){ F.fotos[k].splice(i, 1); const th = document.getElementById('th-' + k); if (th) th.innerHTML = thumbsHtml(k); } return; }
+  if (a === 'cancel-tf'){ if (V.tf && V.tf.t === 'svc') F = null; V.tf = null; render(true); return; }
+  if (a === 'add-eq'){ V.tf = {t:'add'}; render(true); const t = document.getElementById('a-name'); if (t) t.focus(); return; }
+  if (a === 'save-eq'){
+    const name = document.getElementById('a-name').value.trim().toUpperCase().slice(0, 40), rut = document.getElementById('a-rut').value, emp = document.getElementById('a-emp').value, marca = document.getElementById('a-marca').value.trim().slice(0, 60), er = document.getElementById('a-err');
+    const id = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!id){ er.className = 'hint bad'; er.textContent = 'Escribí el nombre del equipo.'; return; }
+    if (S.eq.some(x => x.id === id)){ er.className = 'hint bad'; er.textContent = 'Ya hay un equipo con ese nombre.'; return; }
+    const fam = rut === 'VEHÍCULO LIVIANO' ? 'liviano' : rut === 'VEHÍCULO PESADO' ? 'pesado' : rut === 'AUTOELEVADOR' ? 'autoelevador' : 'planta';
+    const rec = {name, familia:fam, rutina:rut, orden: Math.max(0, ...S.eq.map(x => x.orden || 0)) + 1};
+    if (fam === 'planta') rec.empresa = emp; else rec.medidor = fam === 'autoelevador' ? 'h' : 'km';
+    if (marca) rec.marca = marca;
+    db.doc('equipos/' + id).set(rec).then(() => { V.tf = null; flash(`${name} agregado. Ya podés descargar su QR.`); }).catch(err => { er.className = 'hint bad'; er.textContent = writeErr(err); });
+    return; }
+  if (a === 'baja'){ V.tf = {t:'baja', id}; render(true); return; }
+  if (a === 'confirm-baja'){ db.doc('equipos/' + id).update({activo:false}).then(() => { V.tf = null; goHome(); flash('Equipo dado de baja. Su historial se conserva.'); }).catch(err => { V.tf = null; flash(writeErr(err), 'bad'); }); return; }
+  if (a === 'edit-phone'){ V.tf = {t:'phone'}; render(true); return; }
+  if (a === 'save-phone'){ const v = document.getElementById('t-phone').value.trim().slice(0, 30); db.doc('config/main').set({...S.cfg, telefono:v}).then(() => { V.tf = null; flash('Teléfono guardado.'); }).catch(err => { V.tf = null; flash(writeErr(err), 'bad'); }); return; }
+  if (a === 'reg-svc'){ const p = S.plan.find(x => x.id === id), e = eqById(p.equipo), names = svcItems(e).map(i => i.t), sel = {};
+    SVC_PRESET.forEach(([re, ts]) => { if (re.test(p.t)) ts.forEach(t => { if (names.includes(t)) sel[t] = true; }); });
+    V.tf = {t:'svc', id, sel, val:{}, otros:'', taller:'', costo:'', lect:String(curReading(e) || ''), fecha:new Date().toISOString().slice(0,10)}; F = {fotos:{}}; render(true); return; }
+  if (a === 'svc-it'){ const t = b.dataset.t; V.tf.sel[t] = !V.tf.sel[t]; render(true); return; }
+  if (a === 'pdf-serv'){ withPdf(() => pdfServ(id)); return; }
+  if (a === 'save-svc'){ const p = S.plan.find(x => x.id === id), e = eqById(p.equipo), tf = V.tf, er = document.getElementById('t-se'), l = Number(tf.lect), d = tf.fecha || new Date().toISOString().slice(0,10);
+    er.className = 'hint bad';
+    if (!isFinite(l) || l <= 0){ er.textContent = 'Escribí la lectura del día del service.'; return; }
+    const trab = svcTrabajos(e, tf);
+    if (!trab.length){ er.textContent = 'Marcá al menos una cosa que se cambió o se hizo.'; return; }
+    const rec = {equipo:p.equipo, plan:p.id, servicio:p.t, at:new Date().toISOString(), fecha:d, lectura:l, taller:tf.taller.trim(), trabajos:trab, detalle:trab.map(trabTxt).join('; '), by:me};
+    const c = tf.costo === '' ? NaN : Number(tf.costo); if (isFinite(c)) rec.costo = c;
+    const fotos = (F && F.fotos.svc) || [];
+    const linked = S.plan.filter(q => q.equipo === p.equipo && q.id !== p.id && PLAN_LINK.some(([k, ts]) => q.t.toLowerCase().includes(k) && ts.some(t2 => tf.sel[t2])));
+    er.className = 'hint'; er.textContent = 'Guardando…';
+    db.collection('servicios').add(rec).then(ref => { fotos.forEach(f => queueFoto(f.data, {equipo:p.equipo, servicio:ref.id, item:'Service: ' + p.t, at:rec.at})); return db.doc('plan/' + p.id).update({ultLectura:l, ultFecha:d}); })
+      .then(async () => { for (const q of linked) await db.doc('plan/' + q.id).update({ultLectura:l, ultFecha:d}); })
+      .then(() => { V.tf = null; F = null; flash('Service registrado' + (linked.length ? '. También se actualizó: ' + linked.map(q => q.t).join(', ') : '') + '.'); })
+      .catch(err => { er.className = 'hint bad'; er.textContent = writeErr(err); }); return; }
+  if (a === 'pdf-reg'){ withPdf(() => pdfReg(id)); return; }
+  if (a === 'pdf-cor'){ withPdf(() => pdfCor(id)); return; }
+  if (a === 'pdf-blank'){ withPdf(() => pdfBlank([eqById(id)])); return; }
+  if (a === 'pdf-blank-all'){ withPdf(() => pdfBlank(S.eq.filter(inEmp))); return; }
+  if (a === 'pdf-qr'){ withPdf(() => pdfQR(S.eq.filter(inEmp))); return; }
+  if (a === 'pdf-qr-one'){ withPdf(() => pdfQR([eqById(id)])); return; }
+  if (a === 'csv'){ exportCsv(); return; }
+});
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if (V.tf && V.tf.t === 'svc'){ if (t.dataset && t.dataset.sv){ V.tf.val[t.dataset.sv] = t.value; return; } const mm = {'t-sl':'lect','t-sd':'fecha','t-taller':'taller','t-otros':'otros','t-costo':'costo'}; if (mm[t.id]){ V.tf[mm[t.id]] = t.value; return; } }
+  if (t.id === 'f-hist'){ V.hist = t.value; render(true); return; }
+  if (!F) return;
+  if (t.dataset.num){ F.val[t.dataset.num] = t.value; const it = formItems().find(i => i.k === t.dataset.num); const st = numState(it, t.value); const q = t.closest('.q'); q.classList.toggle('m', st === 'M'); updateForm(); return; }
+  const map = {'f-lect':'lectura','f-origen':'origen','f-dotro':'destinoOtro','f-obs':'obs','c-desc':'desc','c-trab':'trabajo','c-rpu':'repuestos','c-hs':'horas'};
+  if (map[t.id]){ F[map[t.id]] = t.value; if (V.screen === 'form') updateForm(); else updateCor(); }
+});
+document.addEventListener('change', ev => { const t = ev.target; if (t.dataset && t.dataset.foto && F){ addFoto(t); return; } if (t.id === 'f-conf' && F){ F.confirm = t.checked; updateForm(); } if (t.id === 'f-hist'){ V.hist = t.value; render(true); } });
+function route(){ const id = decodeURIComponent((location.hash || '').slice(1)).toLowerCase(); if (id && /^[a-z0-9-]+$/.test(id)){ V.screen = 'equipo'; V.eq = id; F = null; } }
+window.addEventListener('hashchange', () => { route(); render(true); });
+route();
+
+/* ---------- Datos: planilla de Google (Apps Script) + guardado sin señal ---------- */
+const API = (() => { const u = ((window.APP_CONFIG || {}).API_URL || '').trim(); return /^https?:\/\//.test(u) ? u : ''; })();
+const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
+let outbox = LS.get('outbox', []);
+const OPEN = ['registros', 'correctivos'];
+S.eqAll = [];
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+const visibleEq = () => S.eqAll.filter(e => e.activo !== false).sort((a,b) => (a.orden||0) - (b.orden||0));
+function applyLocal(col, id, data, merge){
+  if (col === 'cierres'){ S.cie[id] = {id, ...data}; return; }
+  if (col === 'config'){ S.cfg = {...S.cfg, ...data}; return; }
+  const k = {registros:'reg', correctivos:'cor', servicios:'serv', equipos:'eqAll', plan:'plan'}[col]; if (!k) return;
+  const arr = S[k], i = arr.findIndex(x => x.id === id);
+  if (i >= 0) arr[i] = merge ? {...arr[i], ...data} : {id, ...data}; else arr.push({id, ...data});
+  if (col === 'equipos') S.eq = visibleEq();
+}
+function applyData(d){
+  S.eqAll = d.equipos || []; S.eq = visibleEq(); S.plan = d.plan || []; S.reg = d.registros || []; S.cor = d.correctivos || [];
+  S.cie = {}; (d.cierres || []).forEach(x => S.cie[x.id] = x); S.serv = d.servicios || []; S.cfg = d.config || {};
+  S.fotos = d.fotos || [];
+  for (const o of outbox){ if (o.action === 'add') applyLocal(o.col, o.id, o.data); else if (o.action === 'foto') S.fotos.push({id:o.id, ...o.meta, local:'data:image/jpeg;base64,' + o.data}); }
+}
+function saveOutbox(){ try { localStorage.setItem('outbox', JSON.stringify(outbox)); S.noStore = false; } catch(e){ S.noStore = true; } }
+function queueFoto(data, meta){ const id = uid(); S.fotos.push({id, ...meta, by:me, local:data}); outbox.push({action:'foto', id, data:data.split(',')[1], mime:'image/jpeg', meta:{...meta, by:me}}); saveOutbox(); flush(); }
+function queueAviso(meta){ outbox.push({action:'aviso', id: uid(), ...meta}); saveOutbox(); flush(); }
+async function fetchFoto(fileId){ const r = await fetch(API + (API.includes('?') ? '&' : '?') + 'action=foto&id=' + encodeURIComponent(fileId)); const j = await r.json(); if (!j.ok) throw new Error('foto'); return j.data; }
+async function call(body){
+  if (!API) { const e = new Error('config'); throw e; }
+  const r = await fetch(API, {method:'POST', body: JSON.stringify(body)});
+  const j = await r.json();
+  if (!j.ok){ const e = new Error(j.error || 'error'); e.code = j.error === 'permiso' ? 'invalid_argument' : 'server'; throw e; }
+  return j;
+}
+async function flush(){
+  if (flush.busy || !outbox.length || !API) return; flush.busy = true;
+  try { while (outbox.length){ await call(outbox[0]); outbox.shift(); saveOutbox(); } } catch(e){}
+  flush.busy = false; render();
+}
+const db = {
+  collection: col => ({ add: async data => {
+    const id = uid();
+    if (OPEN.includes(col)){ applyLocal(col, id, data); outbox.push({action:'add', col, id, data}); saveOutbox(); flush(); }
+    else { await call({action:'add', col, id, data, pin:supPin}); applyLocal(col, id, data); }
+    render(); return {id};
+  } }),
+  doc: path => { const [col, id] = path.split('/'); return {
+    set: async data => { await call({action:'set', col, id, data, pin:supPin}); applyLocal(col, id, data); render(); },
+    update: async data => { await call({action:'update', col, id, data, pin:supPin}); applyLocal(col, id, data, true); render(); }
+  }; }
+};
+async function load(){
+  if (!API){ S.loaded = true; S.err = 'config'; render(); return; }
+  try { const r = await fetch(API + (API.includes('?') ? '&' : '?') + 'action=data', {cache:'no-store'}); const j = await r.json(); if (!j.ok) throw new Error('srv'); LS.set('cache', j.data); applyData(j.data); S.err = null; }
+  catch(e){ S.err = 'net'; }
+  S.loaded = true; render();
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; render(); });
+(function start(){
+  const cached = LS.get('cache', null); if (cached){ applyData(cached); S.loaded = true; }
+  me = LS.get('nombre', null); supPin = LS.get('pin', '') || ''; canEdit = !!supPin;
+  if (!me){ V.pendingEq = V.screen === 'equipo' ? V.eq : null; V.screen = 'perfil'; }
+  render(true);
+  load().then(flush);
+  if (supPin) call({action:'checkPin', pin:supPin}).then(j => { if (!j.sup){ supPin = ''; LS.set('pin', ''); canEdit = false; render(true); } }).catch(() => {});
+  setInterval(() => { if (!document.hidden){ flush(); load(); } }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden){ flush(); load(); } });
+  window.addEventListener('online', () => { flush(); load(); });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+})();
+</script>
+</body>
+</html>
