@@ -390,6 +390,7 @@ function renderEquipos(){
       <div class="actions"><button class="btn sm primary" data-act="save-eq">Agregar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></section>`;
     else h += `<button class="btn" data-act="add-eq">+ Agregar equipo</button>`;
   }
+  if (isSup() && typeof tabFaltan === 'function' && S.eqAll && tabFaltan()) h += `<section class="card"><h3>Tableros eléctricos</h3><p class="small">Faltan dar de alta ${tabFaltan()} tableros (F 01 a F 16, F 04.A, F 04.B y M 01 a M 10).</p><button class="btn primary" data-act="seed-tab">Dar de alta los tableros</button></section>`;
   for (const [t, list] of groups()){
     if (!/tableros/.test(t)){ h += `<h2>${esc(t)}</h2>` + eqTiles(list); continue; }
     const open = (V.grp || {})[t], bad = list.filter(e => eqState(e).color === 'rojo').length, pend = list.filter(e => freqs(e).some(f => { const x = prevIn(e, f, monthStart(new Date())); return x.scheduled && !x.done; })).length;
@@ -755,6 +756,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
+  <p class="hint">Versión de la app: 1 dic · tableros</p>
   <section class="card"><h3>Supervisor o coordinador</h3>
    ${canEdit ? `<p>En este celular estás como supervisor.</p><div class="actions"><button class="btn sm" data-act="toggle-view">${V.asOp ? 'Volver a la vista de supervisor' : 'Ver la app como operador'}</button><button class="btn sm danger" data-act="sup-out">Salir del perfil supervisor</button></div>`
      : `<p class="small muted">Con la clave de supervisor tenés acceso completo: tablero, cierre de correctivos, equipos, QR y services.</p><div class="field"><label for="p-pin">Clave</label><input id="p-pin" type="password" inputmode="numeric" autocomplete="off"></div><div class="hint" id="p-err"></div><button class="btn sm" data-act="sup-in">Entrar como supervisor</button>`}</section>
@@ -968,6 +970,7 @@ document.addEventListener('click', ev => {
         V.tf = null; flash(names.length > 1 ? `${ok} equipos agregados. Ya podés descargar sus QR.` : `${names[0]} agregado. Ya podés descargar su QR.`);
       } catch (err){ er.className = 'hint bad'; er.textContent = (ok ? `Se agregaron ${ok} de ${names.length}. ` : '') + writeErr(err); } })();
     return; }
+  if (a === 'seed-tab'){ b.disabled = true; b.textContent = 'Cargando tableros…'; seedTableros(true); return; }
   if (a === 'grp'){ V.grp = V.grp || {}; V.grp[b.dataset.k] = !V.grp[b.dataset.k]; render(true); return; }
   if (a === 'edit-eq'){ V.tf = {t:'editeq', id}; render(true); return; }
   if (a === 'save-editeq'){ const v = document.getElementById('e-marca').value.trim().slice(0, 60); db.doc('equipos/' + id).update({marca:v}).then(() => { V.tf = null; flash('Datos guardados.'); }).catch(err => flash(writeErr(err), 'bad')); return; }
@@ -1076,8 +1079,9 @@ async function load(){
 }
 // Alta única de los tableros eléctricos (lista TABLEROS.docx). Solo la hace un supervisor, una vez.
 const TAB_SEED = [['FATZE', ['01','02','03','04','04.A','04.B','05','06','07','08','09','10','11','12','13','14','15','16'].map(x => 'TABLERO F ' + x)], ['MATRA', ['01','02','03','04','05','06','07','08','09','10'].map(x => 'TABLERO M ' + x)]];
-async function seedTableros(){
-  if (seedTableros.busy || !supPin || LS.get('seed-tab-1', false)) return;
+function tabFaltan(){ const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); const have = new Set((S.eqAll || []).map(e => e.id)); let n = 0; TAB_SEED.forEach(([emp, names]) => names.forEach(name => { if (!have.has(slug(name))) n++; })); return n; }
+async function seedTableros(manual){
+  if (seedTableros.busy || !supPin || (!manual && LS.get('seed-tab-1', false))) return;
   const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const have = new Set((S.eqAll || []).map(e => e.id));
   const todo = []; TAB_SEED.forEach(([emp, names]) => names.forEach(name => { if (!have.has(slug(name))) todo.push({emp, name}); }));
@@ -1085,7 +1089,7 @@ async function seedTableros(){
   seedTableros.busy = true; let orden = Math.max(0, ...(S.eqAll || []).map(x => x.orden || 0)), ok = 0;
   try { for (const t of todo){ await db.doc('equipos/' + slug(t.name)).set({name:t.name, familia:'planta', rutina:'TABLERO ELÉCTRICO', empresa:t.emp, orden: ++orden}); ok++; }
     LS.set('seed-tab-1', true); flash(`Se dieron de alta ${ok} tableros eléctricos (FATZE y MATRA).`);
-  } catch(e){}
+  } catch(e){ flash(`No se pudieron dar de alta los tableros${ok ? ' (se cargaron ' + ok + ')' : ''}: ${e.code === 'invalid_argument' ? 'la clave de supervisor no es válida. Salí y volvé a entrar como supervisor.' : 'sin conexión con Google (' + (e.message || 'error') + '). Probá de nuevo con señal.'}`, 'bad'); }
   seedTableros.busy = false;
 }
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; render(); });
