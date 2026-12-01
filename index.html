@@ -362,7 +362,7 @@ function renderInicio(){
 function eqTiles(list){
   return `<div class="tiles">${list.map(e => { const st = eqState(e); return `<button type="button" class="tile" data-act="open" data-id="${esc(e.id)}"><span class="dot ${st.color}" aria-label="Estado ${st.color}"></span><span><b>${esc(e.name)} ${empBadge(e)}</b><span class="sub">${esc(FAM[e.familia])} · ${esc(st.head)}</span></span><span class="small muted">›</span></button>`; }).join('')}</div>`;
 }
-function groups(){ const g = [['FATZE · equipos de planta', S.eq.filter(e => empOf(e) === 'FATZE')], ['MATRA · equipos de planta', S.eq.filter(e => empOf(e) === 'MATRA')], ['Vehículos y autoelevadores · comunes a FATZE y MATRA', S.eq.filter(isVeh)]]; return g.filter(x => x[1].length && (!V.emp || (V.emp === 'COMUN' ? x[1].every(isVeh) : x[1].every(e => empOf(e) === V.emp)))); }
+function groups(){ const tab = e => e.rutina === 'TABLERO ELÉCTRICO'; const g = [['FATZE · equipos de planta', S.eq.filter(e => empOf(e) === 'FATZE' && !tab(e))], ['FATZE · tableros eléctricos', S.eq.filter(e => empOf(e) === 'FATZE' && tab(e))], ['MATRA · equipos de planta', S.eq.filter(e => empOf(e) === 'MATRA' && !tab(e))], ['MATRA · tableros eléctricos', S.eq.filter(e => empOf(e) === 'MATRA' && tab(e))], ['Vehículos y autoelevadores · comunes a FATZE y MATRA', S.eq.filter(isVeh)]]; return g.filter(x => x[1].length && (!V.emp || (V.emp === 'COMUN' ? x[1].every(isVeh) : x[1].every(e => empOf(e) === V.emp)))); }
 function renderEquipos(){
   if (!S.loaded) return `<p class="muted">Cargando…</p>`;
   if (!S.eq.length) return `<div class="empty">Todavía no hay equipos cargados.</div>`;
@@ -377,7 +377,7 @@ function renderEquipos(){
   h += empFilter();
   if (isSup()){
     if (V.tf && V.tf.t === 'add') h += `<section class="card"><h3>Agregar equipo</h3>
-      <div class="field"><label for="a-name">Nombre (como lo llaman en la empresa)</label><input id="a-name" type="text" placeholder="Ej.: PRENSA VERDE"></div>
+      <div class="field"><label for="a-name">Nombre (como lo llaman en la empresa)</label><textarea id="a-name" rows="2" placeholder="Ej.: PRENSA VERDE"></textarea><span class="hint">Para cargar varios del mismo tipo de una vez, poné uno por renglón.</span></div>
       <div class="field"><label for="a-rut">Tipo de equipo (define el check-list o la rutina)</label><select id="a-rut">${Object.keys(ROUT).map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('')}</select></div>
       <div class="field"><label for="a-emp">Empresa</label><select id="a-emp"><option value="FATZE">FATZE</option><option value="MATRA">MATRA</option></select><span class="hint">Los vehículos y autoelevadores quedan como comunes a las dos empresas.</span></div>
       <div class="field"><label for="a-marca">Marca, modelo o dominio (opcional)</label><input id="a-marca" type="text"></div>
@@ -939,15 +939,22 @@ document.addEventListener('click', ev => {
   if (a === 'cancel-tf'){ if (V.tf && V.tf.t === 'svc') F = null; V.tf = null; render(true); return; }
   if (a === 'add-eq'){ V.tf = {t:'add'}; render(true); const t = document.getElementById('a-name'); if (t) t.focus(); return; }
   if (a === 'save-eq'){
-    const name = document.getElementById('a-name').value.trim().toUpperCase().slice(0, 40), rut = document.getElementById('a-rut').value, emp = document.getElementById('a-emp').value, marca = document.getElementById('a-marca').value.trim().slice(0, 60), er = document.getElementById('a-err');
-    const id = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    if (!id){ er.className = 'hint bad'; er.textContent = 'Escribí el nombre del equipo.'; return; }
-    if (S.eq.some(x => x.id === id)){ er.className = 'hint bad'; er.textContent = 'Ya hay un equipo con ese nombre.'; return; }
+    const rut = document.getElementById('a-rut').value, emp = document.getElementById('a-emp').value, marca = document.getElementById('a-marca').value.trim().slice(0, 60), er = document.getElementById('a-err');
+    const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const names = [...new Set(document.getElementById('a-name').value.split(/\n/).map(x => x.trim().toUpperCase().slice(0, 40)).filter(x => slug(x)))];
+    if (!names.length){ er.className = 'hint bad'; er.textContent = 'Escribí el nombre del equipo.'; return; }
+    const dup = names.filter(n => S.eq.some(x => x.id === slug(n)));
+    if (dup.length){ er.className = 'hint bad'; er.textContent = 'Ya hay un equipo con ' + (dup.length > 1 ? 'esos nombres: ' : 'ese nombre: ') + dup.join(', ') + '.'; return; }
     const fam = rut === 'VEHÍCULO LIVIANO' ? 'liviano' : rut === 'VEHÍCULO PESADO' ? 'pesado' : rut === 'AUTOELEVADOR' ? 'autoelevador' : 'planta';
-    const rec = {name, familia:fam, rutina:rut, orden: Math.max(0, ...S.eq.map(x => x.orden || 0)) + 1};
-    if (fam === 'planta') rec.empresa = emp; else rec.medidor = fam === 'autoelevador' ? 'h' : 'km';
-    if (marca) rec.marca = marca;
-    db.doc('equipos/' + id).set(rec).then(() => { V.tf = null; flash(`${name} agregado. Ya podés descargar su QR.`); }).catch(err => { er.className = 'hint bad'; er.textContent = writeErr(err); });
+    let orden = Math.max(0, ...S.eq.map(x => x.orden || 0));
+    er.className = 'hint'; er.textContent = 'Guardando…';
+    (async () => { let ok = 0;
+      try { for (const name of names){ const rec = {name, familia:fam, rutina:rut, orden: ++orden};
+          if (fam === 'planta') rec.empresa = emp; else rec.medidor = fam === 'autoelevador' ? 'h' : 'km';
+          if (marca) rec.marca = marca;
+          await db.doc('equipos/' + slug(name)).set(rec); ok++; }
+        V.tf = null; flash(names.length > 1 ? `${ok} equipos agregados. Ya podés descargar sus QR.` : `${names[0]} agregado. Ya podés descargar su QR.`);
+      } catch (err){ er.className = 'hint bad'; er.textContent = (ok ? `Se agregaron ${ok} de ${names.length}. ` : '') + writeErr(err); } })();
     return; }
   if (a === 'baja'){ V.tf = {t:'baja', id}; render(true); return; }
   if (a === 'confirm-baja'){ db.doc('equipos/' + id).update({activo:false}).then(() => { V.tf = null; goHome(); flash('Equipo dado de baja. Su historial se conserva.'); }).catch(err => { V.tf = null; flash(writeErr(err), 'bad'); }); return; }
