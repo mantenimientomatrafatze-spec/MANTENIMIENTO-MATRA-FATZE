@@ -155,6 +155,10 @@ textarea{min-height:84px;resize:vertical}
 .tick.bad{background:var(--bad)}
 .note{font-size:13px;color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){.btn,.tile,.task{transition:transform .08s}.btn:active,.tile:active,.task:active{transform:scale(.985)}}
+.grp{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;margin-top:18px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.grp .sub{display:block;font-size:13px;opacity:.75;margin-top:2px}.grp .chev{font-size:20px;padding-left:10px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
+.tchip{display:flex;align-items:center;gap:8px;justify-content:center;padding:12px 6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;min-height:48px}
 </style>
 </head>
 <body>
@@ -361,7 +365,7 @@ function renderInicio(){
   return h;
 }
 function eqTiles(list){
-  return `<div class="tiles">${list.map(e => { const st = eqState(e); return `<button type="button" class="tile" data-act="open" data-id="${esc(e.id)}"><span class="dot ${st.color}" aria-label="Estado ${st.color}"></span><span><b>${esc(e.name)} ${empBadge(e)}</b><span class="sub">${esc(FAM[e.familia])} · ${esc(st.head)}</span></span><span class="small muted">›</span></button>`; }).join('')}</div>`;
+  return `<div class="tiles">${list.map(e => { const st = eqState(e); return `<button type="button" class="tile" data-act="open" data-id="${esc(e.id)}"><span class="dot ${st.color}" aria-label="Estado ${st.color}"></span><span><b>${esc(e.name)} ${empBadge(e)}</b><span class="sub">${esc(isTab(e) ? 'Tablero eléctrico' + (e.marca ? ' · ' + e.marca : '') : FAM[e.familia])} · ${esc(st.head)}</span></span><span class="small muted">›</span></button>`; }).join('')}</div>`;
 }
 function groups(){ const tab = e => e.rutina === 'TABLERO ELÉCTRICO'; const g = [['FATZE · equipos de planta', S.eq.filter(e => empOf(e) === 'FATZE' && !tab(e))], ['FATZE · tableros eléctricos', S.eq.filter(e => empOf(e) === 'FATZE' && tab(e))], ['MATRA · equipos de planta', S.eq.filter(e => empOf(e) === 'MATRA' && !tab(e))], ['MATRA · tableros eléctricos', S.eq.filter(e => empOf(e) === 'MATRA' && tab(e))], ['Vehículos y autoelevadores · comunes a FATZE y MATRA', S.eq.filter(isVeh)]]; return g.filter(x => x[1].length && (!V.emp || (V.emp === 'COMUN' ? x[1].every(isVeh) : x[1].every(e => empOf(e) === V.emp)))); }
 function renderEquipos(){
@@ -386,7 +390,12 @@ function renderEquipos(){
       <div class="actions"><button class="btn sm primary" data-act="save-eq">Agregar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></section>`;
     else h += `<button class="btn" data-act="add-eq">+ Agregar equipo</button>`;
   }
-  for (const [t, list] of groups()) h += `<h2>${esc(t)}</h2>` + eqTiles(list);
+  for (const [t, list] of groups()){
+    if (!/tableros/.test(t)){ h += `<h2>${esc(t)}</h2>` + eqTiles(list); continue; }
+    const open = (V.grp || {})[t], bad = list.filter(e => eqState(e).color === 'rojo').length, pend = list.filter(e => freqs(e).some(f => { const x = prevIn(e, f, monthStart(new Date())); return x.scheduled && !x.done; })).length;
+    h += `<button type="button" class="grp" data-act="grp" data-k="${esc(t)}" aria-expanded="${!!open}"><span><b>${esc(t.replace(' · tableros eléctricos', ''))} · Tableros eléctricos</b><span class="sub">${list.length} tableros${pend ? ' · ' + pend + ' con rutina pendiente' : ''}${bad ? ' · ' + bad + ' NO USAR' : ''}</span></span><span class="chev">${open ? '▾' : '▸'}</span></button>`;
+    if (open) h += `<div class="tgrid">${list.map(e => { const st = eqState(e); return `<button type="button" class="tchip" data-act="open" data-id="${esc(e.id)}" title="${esc(st.head)}"><span class="dot ${st.color}"></span>${esc(e.name.replace(/^TABLERO\s*/, ''))}</button>`; }).join('')}</div>`;
+  }
   return h;
 }
 function renderEquipo(){
@@ -876,7 +885,7 @@ async function pdfQR(list){
     const m = qrMatrix(eqUrl(e)), n = m.length, size = 55, cell = size/n, qx = x0 + (cw-4-size)/2, qy = y0 + 6;
     doc.setFillColor(0,0,0); for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) doc.rect(qx + c*cell, qy + r*cell, cell + 0.02, cell + 0.02, 'F');
     doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.text(PDFSAFE(e.name), x0 + (cw-4)/2, qy + size + 9, {align:'center', maxWidth: cw-10});
-    doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.text(PDFSAFE((empOf(e) === 'COMUN' ? 'Comun FATZE y MATRA' : empOf(e)) + ' - ' + FAM[e.familia]), x0 + (cw-4)/2, qy + size + 15, {align:'center'});
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.text(PDFSAFE((empOf(e) === 'COMUN' ? 'Comun FATZE y MATRA' : empOf(e)) + ' - ' + (isTab(e) ? 'Tablero electrico' + (e.marca ? ' - ' + e.marca : '') : FAM[e.familia])), x0 + (cw-4)/2, qy + size + 15, {align:'center'});
     doc.text('Escanear con la camara: preventivo, check-list o correctivo', x0 + (cw-4)/2, qy + size + 20, {align:'center', maxWidth: cw-10});
   });
   await save(list.length === 1 ? `QR_${list[0].id}.pdf` : 'QR_equipos.pdf', doc);
@@ -905,7 +914,7 @@ document.addEventListener('click', ev => {
     if (n.length < 3){ er.className = 'hint bad'; er.textContent = 'Escribí tu nombre y apellido.'; return; }
     me = n; LS.set('nombre', n); if (V.pendingEq){ const id = V.pendingEq; V.pendingEq = null; openEq(id); } else goHome(); return; }
   if (a === 'sup-in'){ const pin = document.getElementById('p-pin').value.trim(), er = document.getElementById('p-err'); er.className = 'hint'; er.textContent = 'Verificando…';
-    call({action:'checkPin', pin}).then(j => { if (j.sup){ supPin = pin; LS.set('pin', pin); canEdit = true; V.asOp = false; goHome(); flash('Entraste como supervisor.'); } else { er.className = 'hint bad'; er.textContent = 'Clave incorrecta.'; } })
+    call({action:'checkPin', pin}).then(j => { if (j.sup){ supPin = pin; LS.set('pin', pin); canEdit = true; V.asOp = false; goHome(); flash('Entraste como supervisor.'); seedTableros(); } else { er.className = 'hint bad'; er.textContent = 'Clave incorrecta.'; } })
       .catch(() => { er.className = 'hint bad'; er.textContent = 'Sin conexión: para entrar como supervisor hace falta señal.'; }); return; }
   if (a === 'sup-out'){ supPin = ''; LS.set('pin', ''); canEdit = false; V.asOp = false; goHome(); return; }
   if (a === 'install'){ if (deferredPrompt){ deferredPrompt.prompt(); deferredPrompt.userChoice.finally(() => { deferredPrompt = null; render(true); }); } return; }
@@ -959,6 +968,7 @@ document.addEventListener('click', ev => {
         V.tf = null; flash(names.length > 1 ? `${ok} equipos agregados. Ya podés descargar sus QR.` : `${names[0]} agregado. Ya podés descargar su QR.`);
       } catch (err){ er.className = 'hint bad'; er.textContent = (ok ? `Se agregaron ${ok} de ${names.length}. ` : '') + writeErr(err); } })();
     return; }
+  if (a === 'grp'){ V.grp = V.grp || {}; V.grp[b.dataset.k] = !V.grp[b.dataset.k]; render(true); return; }
   if (a === 'edit-eq'){ V.tf = {t:'editeq', id}; render(true); return; }
   if (a === 'save-editeq'){ const v = document.getElementById('e-marca').value.trim().slice(0, 60); db.doc('equipos/' + id).update({marca:v}).then(() => { V.tf = null; flash('Datos guardados.'); }).catch(err => flash(writeErr(err), 'bad')); return; }
   if (a === 'baja'){ V.tf = {t:'baja', id}; render(true); return; }
@@ -1062,7 +1072,21 @@ async function load(){
   if (!API){ S.loaded = true; S.err = 'config'; render(); return; }
   try { const r = await fetch(API + (API.includes('?') ? '&' : '?') + 'action=data', {cache:'no-store'}); const j = await r.json(); if (!j.ok) throw new Error('srv'); LS.set('cache', j.data); applyData(j.data); S.err = null; }
   catch(e){ S.err = 'net'; }
-  S.loaded = true; render();
+  S.loaded = true; render();  if (!S.err) seedTableros();
+}
+// Alta única de los tableros eléctricos (lista TABLEROS.docx). Solo la hace un supervisor, una vez.
+const TAB_SEED = [['FATZE', ['01','02','03','04','04.A','04.B','05','06','07','08','09','10','11','12','13','14','15','16'].map(x => 'TABLERO F ' + x)], ['MATRA', ['01','02','03','04','05','06','07','08','09','10'].map(x => 'TABLERO M ' + x)]];
+async function seedTableros(){
+  if (seedTableros.busy || !supPin || LS.get('seed-tab-1', false)) return;
+  const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const have = new Set((S.eqAll || []).map(e => e.id));
+  const todo = []; TAB_SEED.forEach(([emp, names]) => names.forEach(name => { if (!have.has(slug(name))) todo.push({emp, name}); }));
+  if (!todo.length){ LS.set('seed-tab-1', true); return; }
+  seedTableros.busy = true; let orden = Math.max(0, ...(S.eqAll || []).map(x => x.orden || 0)), ok = 0;
+  try { for (const t of todo){ await db.doc('equipos/' + slug(t.name)).set({name:t.name, familia:'planta', rutina:'TABLERO ELÉCTRICO', empresa:t.emp, orden: ++orden}); ok++; }
+    LS.set('seed-tab-1', true); flash(`Se dieron de alta ${ok} tableros eléctricos (FATZE y MATRA).`);
+  } catch(e){}
+  seedTableros.busy = false;
 }
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; render(); });
 (function start(){
