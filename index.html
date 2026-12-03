@@ -176,6 +176,11 @@ const APP_URL = location.origin + location.pathname.replace(/index\.html$/, '');
 const FM = {Mensual:1, Bimestral:2, Trimestral:3, Semestral:6, Anual:12};
 const FAM = {liviano:'Vehículo liviano', pesado:'Vehículo pesado', autoelevador:'Autoelevador', planta:'Equipo de planta'};
 const OPTS = {BRM:[['B','Bien'],['R','Regular'],['M','Mal']], BM:[['B','Bien'],['M','Mal']], BRMNA:[['B','Bien'],['R','Regular'],['M','Mal'],['NA','N/A']], DOC:[['V','Vigente'],['X','Vencido'],['N','No posee']], SNO:[['B','Sí'],['R','Con observaciones'],['M','No']], ANR:[['B','Apto'],['R','Regular'],['M','No apto']]};
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+const todayYmd = () => ymd(new Date());
+const atFrom = f => !f || f === todayYmd() ? new Date().toISOString() : new Date(f + 'T12:00:00').toISOString();
+const fechaField = () => `<div class="field" style="border:2px solid var(--accent);border-radius:12px;padding:10px 12px"><label for="f-fecha"><b>Fecha del control:</b> ¿de qué día es lo que estás cargando?</label><input id="f-fecha" type="date" max="${todayYmd()}" value="${esc(F.fecha || todayYmd())}" style="max-width:220px">${F.fecha && F.fecha !== todayYmd() ? `<span class="hint">Se guarda con fecha ${fd(F.fecha)} (cuenta para ${MES[new Date(F.fecha + 'T12:00:00').getMonth()]}). Queda registrado que se cargó hoy.</span>` : '<span class="hint">Si es de otro día, cambiala antes de guardar.</span>'}</div>`;
+const fechaOk = () => !F.fecha || (F.fecha <= todayYmd() && /^\d{4}-\d{2}-\d{2}$/.test(F.fecha));
 const isTab = e => e && e.rutina === 'TABLERO ELÉCTRICO';
 const lblIt = (it, c) => ((OPTS[it.e] || []).find(x => x[0] === c) || [])[1] || LBL[c];
 const LBL = {B:'Bien',R:'Regular',M:'Mal',NA:'N/A',V:'Vigente',X:'Vencido',N:'No posee'};
@@ -239,11 +244,26 @@ function prevIn(e, f, ms){
 }
 function monthProgress(ms, emp){
   const rows = [];
-  for (const e of S.eq) if (!isVeh(e) && (emp === undefined ? inEmp(e) : (!emp || empOf(e) === emp))) for (const f of freqs(e)){ const p = prevIn(e, f, ms); if (p.scheduled) rows.push({e, ...p}); }
+  for (const e of S.eq) if (!isVeh(e) && (emp === undefined ? inEmp(e) : (!emp || empOf(e) === emp))) for (const f of freqs(e)){ if (f !== 'Mensual') continue; const p = prevIn(e, f, ms); if (p.scheduled) rows.push({e, ...p}); }
   const done = rows.filter(r => r.done).length;
   const finished = rows.length && done === rows.length ? rows.map(r => r.done.at).sort().pop() : null;
   return {rows, done, total:rows.length, pct: rows.length ? Math.round(100*done/rows.length) : 0, finished};
 }
+const PER_LBL = {Bimestral:'Bimestrales', Trimestral:'Trimestrales', Semestral:'Semestrales', Anual:'Anuales'};
+function periodOf(f, d){ const n = FM[f], s0 = new Date(d.getFullYear(), Math.floor(d.getMonth()/n)*n, 1); return [s0, addMonths(s0, n)]; }
+function perLabel(f, a, b){ const l = addMonths(b, -1); return f === 'Anual' ? 'año ' + a.getFullYear() : (a.getMonth() === l.getMonth() ? MES[a.getMonth()] : MES[a.getMonth()].slice(0,3) + ' a ' + MES[l.getMonth()].slice(0,3)) + ' ' + a.getFullYear(); }
+function periodProgress(ref, emp){
+  const out = [];
+  for (const f of ['Bimestral','Trimestral','Semestral','Anual']){
+    const [a, b] = periodOf(f, ref), A = a.toISOString(), B = b.toISOString(), rows = [];
+    for (const e of S.eq) if (!isVeh(e) && (emp === undefined ? inEmp(e) : (!emp || empOf(e) === emp)) && freqs(e).includes(f)){
+      const done = S.reg.filter(r => r.tipo === 'preventivo' && r.equipo === e.id && r.frecuencia === f && r.at >= A && r.at < B).sort((x,y) => x.at < y.at ? 1 : -1)[0] || null;
+      rows.push({e, f, done}); }
+    if (rows.length){ const d = rows.filter(r => r.done).length; out.push({f, a, b, label: perLabel(f, a, b), rows, done:d, total:rows.length, pct: Math.round(100*d/rows.length)}); }
+  }
+  return out;
+}
+function perCard(pp){ if (!pp.length) return ''; return `<section class="card"><h3>Otras frecuencias</h3><p class="small muted">No entran en el % del mes: cada una se mide en su propio período.</p>${pp.map(x => `<div style="margin-top:10px"><div class="row small"><span><b>${x.f === 'Anual' ? 'Anuales' : PER_LBL[x.f]}</b> · ${esc(x.label)}</span><b class="mono">${x.pct}%</b></div><div class="prog" role="progressbar" aria-valuenow="${x.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${x.pct}%"></i></div><span class="small muted">${x.done} de ${x.total} hechos</span></div>`).join('')}</section>`; }
 function weekChecks(ref){
   const w0 = mondayOf(ref || new Date()), w1 = new Date(w0.getTime()+7*864e5);
   const rows = S.eq.filter(isVeh).map(e => { const r = S.reg.filter(g => g.tipo === 'checklist' && g.equipo === e.id && g.motivo === 'lunes' && Date.parse(g.at) >= w0 && Date.parse(g.at) < w1).sort((x,y) => x.at < y.at ? 1 : -1)[0];
@@ -355,7 +375,8 @@ function renderInicio(){
   if (!S.loaded) return `<p class="muted">Cargando…</p>`;
   const ms = monthStart(new Date()), mp = monthProgress(ms), wk = weekChecks();
   let h = `<div><h1>Hola${me ? ', ' + esc(me.split(' ')[0]) : ''}</h1><p class="muted">Escaneá el QR del equipo con la cámara del celular, o elegilo de la lista.</p></div>` + empFilter();
-  if (V.emp !== 'COMUN') h += progCard('Preventivos de ' + MES[ms.getMonth()] + (V.emp ? ' · ' + V.emp : ''), mp, `${mp.done} de ${mp.total} hechos` + (mp.finished ? ` · terminados el ${fd(mp.finished)}` : ''));
+  if (V.emp !== 'COMUN') h += progCard('Preventivos mensuales de ' + MES[ms.getMonth()] + (V.emp ? ' · ' + V.emp : ''), mp, `${mp.done} de ${mp.total} hechos` + (mp.finished ? ` · terminados el ${fd(mp.finished)}` : ''));
+  if (V.emp !== 'COMUN') h += perCard(periodProgress(new Date()));
   if (!V.emp || V.emp === 'COMUN') h += progCard('Check-lists de esta semana (vehículos comunes)', wk, `${wk.done} de ${wk.total} vehículos y autoelevadores · semana del ${fd(wk.w0.toISOString())}`);
   const t = opTasks();
   h += `<h2>Mis pendientes (${t.length})</h2>`;
@@ -445,8 +466,13 @@ function delCtrl(col, id){
   if (V.tf && V.tf.t === 'del' && V.tf.id === id) return `<div class="field" style="margin-top:6px;gap:6px"><span class="small" style="color:var(--bad);font-weight:600">¿Borrar${col === 'registros' ? ' este registro con sus correctivos y fotos' : col === 'servicios' ? ' este service' : ' este correctivo'}? No se puede deshacer. Para confirmar, escribí la clave de supervisor.</span><input id="del-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Clave de supervisor" style="max-width:220px">${V.tf.err ? `<span class="small" style="color:var(--bad)">${esc(V.tf.err)}</span>` : ''}<div class="actions"><button class="btn sm danger" data-act="del-ok" data-col="${col}" data-id="${esc(id)}">Borrar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></div>`;
   return ` <button class="link small" data-act="del" data-col="${col}" data-id="${esc(id)}" style="color:var(--bad)">Borrar</button>`;
 }
+function fechaCtrl(col, r){
+  if (V.tf && V.tf.t === 'fecha' && V.tf.id === r.id) return `<div class="field" style="margin-top:6px;gap:6px"><label for="cf-fecha" class="small">Fecha real del control</label><input id="cf-fecha" type="date" max="${todayYmd()}" value="${esc(ymd(new Date(r.at)))}" style="max-width:220px">${V.tf.err ? `<span class="small" style="color:var(--bad)">${esc(V.tf.err)}</span>` : ''}<div class="actions"><button class="btn sm primary" data-act="fecha-ok" data-col="${col}" data-id="${esc(r.id)}">Guardar fecha</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></div>`;
+  return ` <button class="link small" data-act="fecha" data-id="${esc(r.id)}">Cambiar fecha</button>`;
+}
 function evHtml(x){
   let h = evHtml0(x);
+  if (isSup() && (x.kind === 'preventivo' || x.kind === 'checklist' || (x.kind === 'cor' && x.r.origen === 'reporte'))) h = h.replace(/<\/div>$/, fechaCtrl(x.kind === 'cor' ? 'correctivos' : 'registros', x.r) + '</div>');
   if (isSup() && x.kind !== 'cierre') h = h.replace(/<\/div>$/, delCtrl(x.kind === 'cor' ? 'correctivos' : x.kind === 'serv' ? 'servicios' : 'registros', x.r.id) + '</div>');
   return h;
 }
@@ -496,14 +522,16 @@ function renderTablero(){
   const graves = oc.filter(c => c.grav === 'alta').length, fuera = S.eq.filter(e => eqState(e).color === 'rojo').length;
   const pf = monthProgress(ms, 'FATZE'), pm = monthProgress(ms, 'MATRA');
   let h = empFilter() + `<div class="row"><button class="btn sm" data-act="month" data-d="-1" aria-label="Mes anterior">‹</button><h1 style="text-transform:capitalize">${MES[ms.getMonth()]} ${ms.getFullYear()}</h1><button class="btn sm" data-act="month" data-d="1" aria-label="Mes siguiente">›</button></div>`;
-  if (!V.emp) h += `<div class="kpis">${[['FATZE',pf],['MATRA',pm]].map(([n,p]) => `<button type="button" class="kpi" data-act="emp" data-v="${n}" style="text-align:left;cursor:pointer;color:inherit"><span><span class="emp ${n}">${n}</span> preventivos</span><b>${p.pct}%</b><div class="prog"><i style="width:${p.pct}%"></i></div><span>${p.done} de ${p.total}${p.finished ? ' · terminados el ' + fd(p.finished) : ''}</span></button>`).join('')}</div>`;
-  if (V.emp !== 'COMUN') h += progCard('Avance de preventivos' + (V.emp ? ' · ' + V.emp : ' · total'), mp, `${mp.done} de ${mp.total} preventivos hechos` + (mp.finished ? ` · <b>terminados el ${fd(mp.finished)}</b>` : mp.total ? ` · faltan ${mp.total - mp.done}` : ''));
+  if (!V.emp) h += `<div class="kpis">${[['FATZE',pf],['MATRA',pm]].map(([n,p]) => `<button type="button" class="kpi" data-act="emp" data-v="${n}" style="text-align:left;cursor:pointer;color:inherit"><span><span class="emp ${n}">${n}</span> mensuales</span><b>${p.pct}%</b><div class="prog"><i style="width:${p.pct}%"></i></div><span>${p.done} de ${p.total}${p.finished ? ' · terminados el ' + fd(p.finished) : ''}</span></button>`).join('')}</div>`;
+  if (V.emp !== 'COMUN') h += progCard('Preventivos mensuales' + (V.emp ? ' · ' + V.emp : ' · total'), mp, `${mp.done} de ${mp.total} preventivos mensuales hechos` + (mp.finished ? ` · <b>terminados el ${fd(mp.finished)}</b>` : mp.total ? ` · faltan ${mp.total - mp.done}` : ''));
   h += `<div class="kpis">
     <div class="kpi"><b>${wk.pct}%</b><span>Check-lists de esta semana (${wk.done} de ${wk.total})</span></div>
     <div class="kpi"><b>${oc.length}</b><span>Correctivos abiertos${graves ? ` · <strong style="color:var(--bad)">${graves} grave(s)</strong>` : ''}</span></div>
     <div class="kpi"><b style="color:${fuera ? 'var(--bad)' : 'inherit'}">${fuera}</b><span>Equipos que no se pueden usar</span></div>
     <div class="kpi"><b>${S.reg.filter(r => r.at >= ms.toISOString() && r.at < addMonths(ms,1).toISOString()).length}</b><span>Registros cargados en el mes</span></div></div>`;
-  if (V.emp !== 'COMUN') h += `<h2>Preventivos del mes</h2>`;
+  const pp = periodProgress(new Date(Math.min(Date.now(), addMonths(ms, 1).getTime() - 1)));
+  if (V.emp !== 'COMUN') h += perCard(pp);
+  if (V.emp !== 'COMUN') h += `<h2>Preventivos mensuales</h2>`;
   if (V.emp !== 'COMUN') h += mp.rows.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Equipo</th><th>Frecuencia</th><th>Estado</th><th></th></tr></thead><tbody>${mp.rows.sort((a,b) => (!!a.done - !!b.done) || (b.over - a.over)).map(r => `<tr><td><button class="link" data-act="open" data-id="${esc(r.e.id)}">${esc(r.e.name)}</button><br>${empBadge(r.e)}</td><td>${esc(r.f)}</td><td>${r.done ? `<span class="chip ok">Hecho ${fd(r.done.at).slice(0,5)}</span><br><span class="small muted">${esc(who(r.done.by))}</span>` : `<span class="chip ${r.over ? 'bad' : 'warn'}">${r.over ? 'Vencido' : 'Pendiente'}</span>`}</td><td>${r.done ? `<button class="link small" data-act="pdf-reg" data-id="${esc(r.done.id)}">PDF</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">No hay preventivos programados este mes.</div>`;
   if (!V.emp || V.emp === 'COMUN') h += `<h2>Check-lists de esta semana · vehículos comunes</h2><div class="scroll"><table class="tbl"><thead><tr><th>Unidad</th><th>Lunes</th><th>Viajes</th></tr></thead><tbody>${wk.rows.map(r => `<tr><td><button class="link" data-act="open" data-id="${esc(r.e.id)}">${esc(r.e.name)}</button></td><td>${r.done ? `<span class="chip ${r.done.graves ? 'bad' : r.done.desvios ? 'warn' : 'ok'}">Hecho ${fd(r.done.at).slice(0,5)}</span><br><span class="small muted">${esc(who(r.done.by))}</span>` : '<span class="chip warn">Pendiente</span>'}</td><td class="mono">${r.trips}</td></tr>`).join('')}</tbody></table></div>`;
   return h;
@@ -515,11 +543,22 @@ function renderCorrectivos(){
     <h2>Abiertos (${oc.length})</h2>${oc.length ? `<div class="list">${oc.map(corCard).join('')}</div>` : `<div class="banner ok">No hay correctivos abiertos.</div>`}
     ${cl.length ? `<h2>Cerrados recientes</h2><div class="list">${cl.map(corCard).join('')}</div>` : ''}`;
 }
+function moverCard(){
+  const t = V.tf && V.tf.t === 'mover' ? V.tf : null;
+  if (!t) return ` <button class="btn sm" data-act="mover">Corregir fecha de todo lo cargado un día</button>`;
+  const regs = S.reg.filter(r => ymd(new Date(r.at)) === t.de && (!V.hist || r.equipo === V.hist)), ids = new Set(regs.map(r => r.id));
+  const cors = S.cor.filter(c => ymd(new Date(c.at)) === t.de && (!V.hist || c.equipo === V.hist));
+  const n = {p: regs.filter(r => r.tipo === 'preventivo').length, c: regs.filter(r => r.tipo === 'checklist').length, k: cors.length};
+  return `<section class="card"><h3>Corregir fecha de lo cargado un día</h3><p class="small muted">Para cuando se cargó tarde: pasa los preventivos, check-lists y correctivos de ese día${V.hist ? ' (solo del equipo elegido)' : ''} a la fecha real. Queda registrado cuándo se cargaron.</p>
+    <div class="actions" style="align-items:end"><div class="field" style="max-width:180px"><label for="mv-de">Cargado el día</label><input id="mv-de" type="date" max="${todayYmd()}" value="${esc(t.de)}"></div><div class="field" style="max-width:180px"><label for="mv-a">Fecha real</label><input id="mv-a" type="date" max="${todayYmd()}" value="${esc(t.a)}"></div></div>
+    <p class="small">${n.p} preventivo(s), ${n.c} check-list(s) y ${n.k} correctivo(s) cargados el ${fd(t.de)}.</p>${t.err ? `<p class="small" style="color:var(--bad)">${esc(t.err)}</p>` : ''}
+    <div class="actions"><button class="btn sm primary" data-act="mover-ok" ${n.p + n.c + n.k && t.a !== t.de && !t.busy ? '' : 'disabled'}>${t.busy ? 'Guardando… ' + (t.hechos || 0) : 'Pasar todo al ' + fd(t.a)}</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></section>`;
+}
 function renderHist(){
   const opts = `<option value="">Todos los equipos</option>` + S.eq.filter(inEmp).map(e => `<option value="${esc(e.id)}" ${V.hist === e.id ? 'selected' : ''}>${esc(e.name)} (${EMPL[empOf(e)]})</option>`).join('');
   return `<div><h1>Historial</h1><p class="muted">Todo lo cargado, con fecha, hora y quién lo hizo. Cada registro tiene su respaldo en PDF.</p></div>
     ${empFilter()}<div class="field"><label for="f-hist">Equipo</label><select id="f-hist">${opts}</select></div>
-    ${isSup() ? `<button class="btn sm" data-act="csv">Exportar historial a Excel (CSV)</button>` : ''}
+    ${isSup() ? `<button class="btn sm" data-act="csv">Exportar historial a Excel (CSV)</button>` + moverCard() : ''}
     ${timeline(V.hist || null, 300)}`;
 }
 function renderSvc(){
@@ -536,8 +575,8 @@ function renderSvc(){
 
 /* ---------- Formulario: preventivo / check-list ---------- */
 function startForm(e, kind, f){
-  F = {fotos:{}, eq:e.id, kind, f: f || null, motivo: kind === 'checklist' ? (e.familia === 'autoelevador' ? 'lunes' : null) : null, ans:{}, val:{}, lectura:'', confirm:false, origen:'', destino:'', destinoOtro:'', obs:'', busy:false};
-  if (kind === 'prev' && !F.f){ const fs = freqs(e); const ms = monthStart(new Date()); const pend = fs.find(x => { const p = prevIn(e, x, ms); return p.scheduled && !p.done; }); F.f = pend || fs[0]; }
+  F = {fotos:{}, fecha:todayYmd(), eq:e.id, kind, f: f || null, motivo: kind === 'checklist' ? (e.familia === 'autoelevador' ? 'lunes' : null) : null, ans:{}, val:{}, lectura:'', confirm:false, origen:'', destino:'', destinoOtro:'', obs:'', busy:false};
+  if (kind === 'prev' && !F.f){ const fs = freqs(e); const ms = monthStart(F.fecha ? new Date(F.fecha + 'T12:00:00') : new Date()); const pend = fs.find(x => { const p = prevIn(e, x, ms); return p.scheduled && !p.done; }); F.f = pend || fs[0]; }
   V.screen = 'form'; V.msg = null; render(true); window.scrollTo({top:0});
 }
 function thumbsHtml(k){ return ((F && F.fotos[k]) || []).map((f, i) => `<div class="thumb"><img src="${f.data}" alt="Foto ${i+1}"><button type="button" data-act="del-foto" data-k="${esc(k)}" data-i="${i}" aria-label="Quitar foto">×</button></div>`).join(''); }
@@ -632,7 +671,7 @@ const defVal = i => i.e === 'DOC' ? 'V' : i.e === 'NUM' ? '' : 'B';
 function renderForm(){
   const e = eqById(F.eq); if (!e) return '';
   let h = `<button class="link" data-act="cancel-form">‹ Volver sin guardar</button>`;
-  h += `<div><p class="hint mono">${esc((ROUT[e.rutina]||{}).form || '')}</p><h1>${F.kind === 'prev' ? 'Preventivo' : 'Check-list'} · ${esc(e.name)}</h1><p class="muted">${esc(fd(new Date().toISOString()))} · ${esc(who(me))}</p></div>`;
+  h += `<div><p class="hint mono">${esc((ROUT[e.rutina]||{}).form || '')}</p><h1>${F.kind === 'prev' ? 'Preventivo' : 'Check-list'} · ${esc(e.name)}</h1><p class="muted">${esc(who(me))}</p></div>` + fechaField();
   if (F.kind === 'prev'){ const fs = freqs(e); if (fs.length > 1) h += `<div class="field"><label>Frecuencia</label><div class="choice">${fs.map(f => `<button type="button" data-act="pick-f" data-v="${esc(f)}" aria-pressed="${F.f === f}">${esc(f)}</button>`).join('')}</div></div>`; }
   if (F.kind === 'checklist' && e.familia !== 'autoelevador'){
     h += `<div class="field"><label>¿Por qué hacés el check-list?</label><div class="choice"><button type="button" data-act="motivo" data-v="lunes" aria-pressed="${F.motivo === 'lunes'}">Control del lunes</button><button type="button" data-act="motivo" data-v="viaje" aria-pressed="${F.motivo === 'viaje'}">Viaje de más de 60 km</button></div><p class="hint">Para movimientos locales (menos de 60 km) no hace falta.</p></div>`;
@@ -670,13 +709,15 @@ function updateForm(){
   if (!F || V.screen !== 'form') return;
   const e = eqById(F.eq); const btn = document.getElementById('b-send'); if (!btn) return;
   let ok = true, why = '';
+  if (!fechaOk()){ ok = false; why = 'Revisá la fecha: no puede ser futura'; }
+  const past = F.fecha && F.fecha < todayYmd();
   if (F.kind === 'checklist' && !F.motivo){ ok = false; why = 'Elegí por qué hacés el check-list'; }
   if (F.motivo === 'viaje' && (!F.origen.trim() || !F.destino || (F.destino === 'Otro' && !F.destinoOtro.trim()))){ ok = false; why = why || 'Completá origen y destino'; }
   if (e.medidor){
     const hl = document.getElementById('h-lect'), rc = document.getElementById('r-conf'), cur = curReading(e) || 0, v = F.lectura === '' ? null : Number(F.lectura);
     let need = false;
     if (v == null || !isFinite(v)){ ok = false; why = why || 'Escribí los ' + (e.medidor === 'h' ? 'horas' : 'km'); hl.className = 'hint'; hl.textContent = 'Última lectura: ' + fmt(cur); }
-    else if (v < cur){ ok = false; why = why || 'Revisá la lectura'; hl.className = 'hint bad'; hl.textContent = 'No puede ser menor que la última lectura (' + fmt(cur) + ').'; }
+    else if (v < cur && !past){ ok = false; why = why || 'Revisá la lectura'; hl.className = 'hint bad'; hl.textContent = 'No puede ser menor que la última lectura (' + fmt(cur) + ').'; }
     else { const w = weeklyUse(e) || 0, lim = Math.max(3*w, e.medidor === 'h' ? 100 : 2000), j = v - cur; if (cur && j > lim){ need = true; hl.className = 'hint bad'; hl.textContent = 'Son ' + fmt(j) + ' más que la última lectura. Si está bien, confirmalo.'; if (!F.confirm){ ok = false; why = why || 'Confirmá la lectura'; } } else { hl.className = 'hint'; hl.textContent = cur ? '+' + fmt(j) + ' desde la última lectura.' : 'Primera lectura de esta unidad.'; } }
     rc.hidden = !need; if (!need) F.confirm = false;
   }
@@ -694,16 +735,16 @@ function writeErr(err){ if (err && err.code === 'invalid_argument') return 'No t
 async function sendForm(){
   const e = eqById(F.eq); F.busy = true; updateForm();
   try {
-    const at = new Date().toISOString(), d = formDesv(), its = formItems();
+    const at = atFrom(F.fecha), cargado = new Date().toISOString(), d = formDesv(), its = formItems();
     const answers = {}, valores = {};
     for (const it of its){ if (it.e === 'NUM'){ valores[it.k] = Number(F.val[it.k]); answers[it.k] = numState(it, F.val[it.k]); } else answers[it.k] = F.ans[it.k] ?? defVal(it); }
     const destino = F.destino === 'Otro' ? F.destinoOtro.trim() : F.destino;
-    const rec = {tipo: F.kind === 'prev' ? 'preventivo' : 'checklist', equipo:e.id, at, by:me, answers, valores, obs:F.obs.trim(), desvios:d.length, graves:d.filter(x => x.grav === 'alta').length};
+    const rec = {tipo: F.kind === 'prev' ? 'preventivo' : 'checklist', equipo:e.id, at, cargado, by:me, answers, valores, obs:F.obs.trim(), desvios:d.length, graves:d.filter(x => x.grav === 'alta').length};
     if (F.kind === 'prev') rec.frecuencia = F.f; else { rec.motivo = F.motivo; if (F.motivo === 'viaje'){ rec.origen = F.origen.trim(); rec.destino = destino; } }
     if (e.medidor) rec.lectura = Number(F.lectura);
     const ref = await db.collection('registros').add(rec);
     for (const x of d){
-      const cref = await db.collection('correctivos').add({equipo:e.id, at, by:me, origen: F.kind === 'prev' ? 'preventivo' : 'checklist', registro:ref.id, item:x.it.t, tipo:x.it.s, grav:x.grav, fuera:x.grav === 'alta',
+      const cref = await db.collection('correctivos').add({equipo:e.id, at, cargado, by:me, origen: F.kind === 'prev' ? 'preventivo' : 'checklist', registro:ref.id, item:x.it.t, tipo:x.it.s, grav:x.grav, fuera:x.grav === 'alta',
         desc: `${x.it.s && x.it.s !== 'Rutina' ? x.it.s + ' > ' : ''}${x.it.t}: ${x.it.e === 'NUM' ? (F.val[x.it.k] + (x.it.u ? ' ' + x.it.u : '') + ' (fuera de rango)') : lblIt(x.it, x.v)}${rec.obs ? '. Obs.: ' + rec.obs : ''}`.slice(0, 600), reparado:false});
       for (const f of (F.fotos[x.it.k] || [])) queueFoto(f.data, {equipo:e.id, registro:ref.id, correctivo:cref.id, item:x.it.t, at});
     }
@@ -714,11 +755,11 @@ async function sendForm(){
 }
 
 /* ---------- Correctivo ---------- */
-function startCor(e){ F = {fotos:{}, eq:e.id, kind:'cor', tipo:null, grav:null, desc:'', reparado:null, trabajo:'', repuestos:'', horas:'', busy:false}; V.screen = 'cor'; V.msg = null; render(true); window.scrollTo({top:0}); }
+function startCor(e){ F = {fotos:{}, fecha:todayYmd(), eq:e.id, kind:'cor', tipo:null, grav:null, desc:'', reparado:null, trabajo:'', repuestos:'', horas:'', busy:false}; V.screen = 'cor'; V.msg = null; render(true); window.scrollTo({top:0}); }
 function renderCorForm(){
   const e = eqById(F.eq);
   return `<button class="link" data-act="cancel-form">‹ Volver sin guardar</button>
-  <div><h1>Correctivo · ${esc(e.name)}</h1><p class="muted">${fd(new Date().toISOString())} · ${esc(who(me))}</p></div>
+  <div><h1>Correctivo · ${esc(e.name)}</h1><p class="muted">${esc(who(me))}</p></div>${fechaField()}
   <div class="field"><label>1. ¿Qué tipo de falla?</label><div class="choice">${TIPOS.map(t => `<button type="button" data-act="c-tipo" data-v="${esc(t)}" aria-pressed="${F.tipo === t}">${esc(t)}</button>`).join('')}</div></div>
   <div class="field"><label>2. ¿Qué tan grave es?</label><div class="choice">
     <button type="button" class="g-alta" data-act="c-grav" data-v="alta" aria-pressed="${F.grav === 'alta'}">Grave<br><span class="small">No usar el equipo</span></button>
@@ -735,14 +776,14 @@ function guardBox(){ const ph = S.cfg.telefono; return `<div class="banner bad">
 function updateCor(){
   if (!F || V.screen !== 'cor') return; const btn = document.getElementById('b-send'); if (!btn) return;
   document.getElementById('c-grave').innerHTML = F.grav === 'alta' ? guardBox() : '';
-  const ok = F.tipo && F.grav && F.desc.trim() && F.reparado !== null && (!F.reparado || F.trabajo.trim());
+  const ok = fechaOk() && F.tipo && F.grav && F.desc.trim() && F.reparado !== null && (!F.reparado || F.trabajo.trim());
   btn.disabled = !ok || F.busy || readOnly();
-  btn.textContent = F.busy ? 'Guardando…' : ok ? 'Guardar correctivo' : !F.tipo ? 'Elegí el tipo de falla' : !F.grav ? 'Elegí la gravedad' : !F.desc.trim() ? 'Contá qué pasó' : F.reparado === null ? 'Indicá si ya quedó reparado' : 'Contá qué trabajo hiciste';
+  btn.textContent = F.busy ? 'Guardando…' : ok ? 'Guardar correctivo' : !fechaOk() ? 'Revisá la fecha: no puede ser futura' : !F.tipo ? 'Elegí el tipo de falla' : !F.grav ? 'Elegí la gravedad' : !F.desc.trim() ? 'Contá qué pasó' : F.reparado === null ? 'Indicá si ya quedó reparado' : 'Contá qué trabajo hiciste';
 }
 async function sendCor(){
   const e = eqById(F.eq); F.busy = true; updateCor();
   try {
-    const rec = {equipo:e.id, at:new Date().toISOString(), by:me, origen:'reporte', tipo:F.tipo, grav:F.grav, fuera:F.grav === 'alta', desc:F.desc.trim(), reparado:!!F.reparado};
+    const rec = {equipo:e.id, at:atFrom(F.fecha), cargado:new Date().toISOString(), by:me, origen:'reporte', tipo:F.tipo, grav:F.grav, fuera:F.grav === 'alta', desc:F.desc.trim(), reparado:!!F.reparado};
     if (F.reparado){ rec.trabajo = F.trabajo.trim(); rec.repuestos = F.repuestos.trim(); if (F.horas !== '') rec.horas = Number(F.horas); }
     const ref = await db.collection('correctivos').add(rec);
     for (const f of (F.fotos._ || [])) queueFoto(f.data, {equipo:e.id, correctivo:ref.id, item:rec.tipo, at:rec.at});
@@ -756,7 +797,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 1 dic · línea de aire</p>
+  <p class="hint">Versión de la app: 3 dic · fechas</p>
   <section class="card"><h3>Supervisor o coordinador</h3>
    ${canEdit ? `<p>En este celular estás como supervisor.</p><div class="actions"><button class="btn sm" data-act="toggle-view">${V.asOp ? 'Volver a la vista de supervisor' : 'Ver la app como operador'}</button><button class="btn sm danger" data-act="sup-out">Salir del perfil supervisor</button></div>`
      : `<p class="small muted">Con la clave de supervisor tenés acceso completo: tablero, cierre de correctivos, equipos, QR y services.</p><div class="field"><label for="p-pin">Clave</label><input id="p-pin" type="password" inputmode="numeric" autocomplete="off"></div><div class="hint" id="p-err"></div><button class="btn sm" data-act="sup-in">Entrar como supervisor</button>`}</section>
@@ -774,7 +815,7 @@ function renderDone(){
     ${d.fotos ? `<p>📷 ${d.fotos} foto(s) adjuntada(s).</p>` : ''}
     ${(() => { if (!e || !d.rec || d.rec.tipo !== 'checklist') return ''; const sv = planRows(e).filter(x => x.s.st === 'vencido' || x.s.st === 'proximo'); return sv.length ? `<div class="banner ${sv.some(x => x.s.st === 'vencido') ? 'bad' : ''}" style="text-align:left"><b>Ojo con los services:</b><br>${sv.map(x => esc(svcText(x, e))).join('<br>')}<br><span class="small">El supervisor ya fue avisado por mail.</span></div>` : ''; })()}
     ${bad ? guardBox() : d.desv ? '<div class="banner"><b>Se puede usar con precaución.</b> Hay ítems en Regular: el supervisor ya fue avisado por mail.</div>' : ''}
-    ${d.rec && d.rec.tipo === 'preventivo' ? `<p>Avance de preventivos del mes: <b>${mp.pct}%</b> (${mp.done} de ${mp.total})${mp.finished ? ' · ¡terminados!' : ''}</p>` : ''}</div>
+    ${d.rec && d.rec.tipo === 'preventivo' ? `<p>Avance de preventivos mensuales: <b>${mp.pct}%</b> (${mp.done} de ${mp.total})${mp.finished ? ' · ¡terminados!' : ''}</p>` : ''}</div>
   <button class="btn primary" data-act="${d.kind === 'cor' ? 'pdf-cor' : 'pdf-reg'}" data-id="${esc(d.id)}">Descargar respaldo en PDF</button>
   <button class="btn big" data-act="home">Listo</button>`;
 }
@@ -971,6 +1012,25 @@ document.addEventListener('click', ev => {
       } catch (err){ er.className = 'hint bad'; er.textContent = (ok ? `Se agregaron ${ok} de ${names.length}. ` : '') + writeErr(err); } })();
     return; }
   if (a === 'seed-tab'){ b.disabled = true; b.textContent = 'Cargando tableros…'; seedTableros(true); return; }
+  if (a === 'mover'){ const d = new Date(); V.tf = {t:'mover', de: todayYmd(), a: ymd(new Date(d.getFullYear(), d.getMonth(), 0))}; render(true); return; }
+  if (a === 'mover-ok'){ const t = V.tf; if (!t || t.busy) return; if (t.a > todayYmd()){ t.err = 'La fecha real no puede ser futura.'; render(true); return; }
+    const at = new Date(t.a + 'T12:00:00').toISOString();
+    const regs = S.reg.filter(r => ymd(new Date(r.at)) === t.de && (!V.hist || r.equipo === V.hist)), cors = S.cor.filter(c => ymd(new Date(c.at)) === t.de && (!V.hist || c.equipo === V.hist));
+    t.busy = true; t.hechos = 0; render(true);
+    (async () => { try { for (const r of regs){ await db.doc('registros/' + r.id).update({at, cargado: r.cargado || r.at}); t.hechos++; render(true); }
+        for (const c of cors){ await db.doc('correctivos/' + c.id).update({at, cargado: c.cargado || c.at}); t.hechos++; render(true); }
+        V.tf = null; flash(`Listo: ${regs.length + cors.length} registro(s) pasaron al ${fd(t.a)}.`); } catch(err){ t.busy = false; t.err = writeErr(err) + (t.hechos ? ` Se corrigieron ${t.hechos}; volvé a tocar el botón para seguir.` : ''); render(true); } })();
+    return; }
+  if (a === 'fecha'){ V.tf = {t:'fecha', id}; render(true); return; }
+  if (a === 'fecha-ok'){ const col = b.dataset.col, v = document.getElementById('cf-fecha').value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v > todayYmd()){ V.tf.err = 'Elegí una fecha que no sea futura.'; render(true); return; }
+    const r = (col === 'registros' ? S.reg : S.cor).find(x => x.id === id); if (!r) return;
+    const at = new Date(v + 'T12:00:00').toISOString(), upd = {at}; if (!r.cargado) upd.cargado = r.at;
+    b.disabled = true; b.textContent = 'Guardando…';
+    (async () => { try { await db.doc(col + '/' + id).update(upd);
+        if (col === 'registros') for (const c of S.cor.filter(c => c.registro === id)) await db.doc('correctivos/' + c.id).update({at, cargado: c.cargado || c.at});
+        V.tf = null; flash('Fecha cambiada al ' + fd(v) + '.'); } catch(err){ V.tf.err = writeErr(err); render(true); } })();
+    return; }
   if (a === 'grp'){ V.grp = V.grp || {}; V.grp[b.dataset.k] = !V.grp[b.dataset.k]; render(true); return; }
   if (a === 'edit-eq'){ V.tf = {t:'editeq', id}; render(true); return; }
   if (a === 'save-editeq'){ const v = document.getElementById('e-marca').value.trim().slice(0, 60); db.doc('equipos/' + id).update({marca:v}).then(() => { V.tf = null; flash('Datos guardados.'); }).catch(err => flash(writeErr(err), 'bad')); return; }
@@ -1010,6 +1070,8 @@ document.addEventListener('click', ev => {
 document.addEventListener('input', ev => {
   const t = ev.target;
   if (V.tf && V.tf.t === 'svc'){ if (t.dataset && t.dataset.sv){ V.tf.val[t.dataset.sv] = t.value; return; } const mm = {'t-sl':'lect','t-sd':'fecha','t-taller':'taller','t-otros':'otros','t-costo':'costo'}; if (mm[t.id]){ V.tf[mm[t.id]] = t.value; return; } }
+  if ((t.id === 'mv-de' || t.id === 'mv-a') && V.tf && V.tf.t === 'mover'){ V.tf[t.id === 'mv-de' ? 'de' : 'a'] = t.value; V.tf.err = ''; render(true); return; }
+  if (t.id === 'f-fecha' && F){ F.fecha = t.value; if (F.kind === 'prev'){ const e = eqById(F.eq), fs = freqs(e), ms = monthStart(new Date((F.fecha || todayYmd()) + 'T12:00:00')); const pend = fs.find(x => { const q = prevIn(e, x, ms); return q.scheduled && !q.done; }); if (pend) F.f = pend; } const y = window.scrollY; render(true); window.scrollTo({top:y}); return; }
   if (t.id === 'f-hist'){ V.hist = t.value; render(true); return; }
   if (!F) return;
   if (t.dataset.num){ F.val[t.dataset.num] = t.value; const it = formItems().find(i => i.k === t.dataset.num); const st = numState(it, t.value); const q = t.closest('.q'); q.classList.toggle('m', st === 'M'); updateForm(); return; }
