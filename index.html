@@ -519,7 +519,7 @@ function renderStock(){
     if (t){
       const sel = `<select id="k-item">${STOCK_DEF.map(([id, n]) => `<option value="${id}" ${t.item === id ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
       h += `<section class="card"><h3>${t.t === 'compra' ? 'Ingresar compra' : t.t === 'ajuste' ? 'Ajustar por conteo' : 'Cambiar mínimos'}</h3>`;
-      if (t.t === 'min') h += stockList().map(st => `<div class="field"><label for="k-min-${st.id}">${esc(st.nombre)}: avisar cuando queden</label><input id="k-min-${st.id}" type="number" inputmode="numeric" min="0" value="${esc(st.minimo)}" style="max-width:140px"></div>`).join('');
+      if (t.t === 'min') h += stockList().map(st => `<div class="field"><label for="k-min-${st.id}">${esc(st.nombre)}: avisar cuando queden (hoy: ${esc(st.minimo)})</label><input id="k-min-${st.id}" type="number" inputmode="numeric" min="1" value="${esc(st.minimo)}" style="max-width:140px"></div>`).join('') + `<div class="field"><label for="k-pin">Clave de supervisor para confirmar</label><input id="k-pin" type="password" inputmode="numeric" autocomplete="off" style="max-width:220px"><span class="hint">El mínimo no puede ser 0: con 0 la app avisaría recién cuando no queda nada.</span></div>`;
       else h += `<div class="field"><label for="k-item">Consumible</label>${sel}</div><div class="field"><label for="k-cant">${t.t === 'compra' ? 'Cantidad que entró' : 'Cantidad que hay contada'}</label><input id="k-cant" type="number" inputmode="numeric" min="0" style="max-width:140px"></div>
         <div class="field"><label for="k-nota">${t.t === 'compra' ? 'Proveedor / remito (opcional)' : 'Motivo del ajuste'}</label><input id="k-nota" type="text"></div>`;
       h += `${t.err ? `<p class="small" style="color:var(--bad)">${esc(t.err)}</p>` : ''}<div class="actions"><button class="btn sm primary" data-act="stock-ok">Guardar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></section>`;
@@ -567,8 +567,13 @@ async function stockSave(){
   const t = V.tf, val = id => document.getElementById(id) ? document.getElementById(id).value : '';
   try {
     if (t.t === 'min'){
-      for (const st of stockList()){ const v = Number(val('k-min-' + st.id)); if (!isFinite(v) || v < 0){ t.err = 'Revisá los mínimos.'; render(true); return; } if (v !== Number(st.minimo)) await db.doc('stock/' + st.id).update({nombre: st.nombre, minimo: v}); }
-      V.tf = null; flash('Mínimos guardados.'); return; }
+      const vals = stockList().map(st => [st, Number(val('k-min-' + st.id))]);
+      if (vals.some(([, v]) => !Number.isInteger(v) || v < 1)){ t.err = 'El mínimo tiene que ser 1 o más (no puede ser 0 ni quedar vacío).'; render(true); return; }
+      const pin = val('k-pin').trim(); if (!pin){ t.err = 'Escribí la clave de supervisor para confirmar.'; render(true); return; }
+      const j = await call({action:'checkPin', pin}); if (!j.sup){ t.err = 'Clave incorrecta: no se cambió nada.'; render(true); return; }
+      const ch = [];
+      for (const [st, v] of vals) if (v !== Number(st.minimo)){ await db.doc('stock/' + st.id).update({nombre: st.nombre, minimo: v}); ch.push(st.nombre + ': ' + st.minimo + ' → ' + v); }
+      V.tf = null; flash(ch.length ? 'Mínimos cambiados. ' + ch.join(' · ') : 'No se cambió ningún mínimo.'); return; }
     const item = val('k-item'), cant = Number(val('k-cant')), nota = val('k-nota').trim().slice(0, 200);
     if (!(cant >= 0) || val('k-cant') === '' || (t.t === 'compra' && cant <= 0)){ t.err = 'Poné la cantidad.'; render(true); return; }
     if (t.t === 'ajuste' && !nota){ t.err = 'Contá el motivo del ajuste (ej.: conteo inicial).'; render(true); return; }
@@ -912,7 +917,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 4 dic · consumibles</p>
+  <p class="hint">Versión de la app: 4 dic · mínimos</p>
   <section class="card"><h3>Supervisor o coordinador</h3>
    ${canEdit ? `<p>En este celular estás como supervisor.</p><div class="actions"><button class="btn sm" data-act="toggle-view">${V.asOp ? 'Volver a la vista de supervisor' : 'Ver la app como operador'}</button><button class="btn sm danger" data-act="sup-out">Salir del perfil supervisor</button></div>`
      : `<p class="small muted">Con la clave de supervisor tenés acceso completo: tablero, cierre de correctivos, equipos, QR y services.</p><div class="field"><label for="p-pin">Clave</label><input id="p-pin" type="password" inputmode="numeric" autocomplete="off"></div><div class="hint" id="p-err"></div><button class="btn sm" data-act="sup-in">Entrar como supervisor</button>`}</section>
