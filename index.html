@@ -23,7 +23,7 @@ html{-webkit-text-size-adjust:100%} body{margin:0} [hidden]{display:none!importa
 :root{
   --bg:#eef1f4; --surface:#ffffff; --surface-2:#f5f7f9; --ink:#16202a; --muted:#5b6773; --line:#d3dae1;
   --accent:#f2b705; --accent-ink:#1a1400; --brand:#0b6e6e; --fz:#1f3f8f; --mt:#9b1c3a; --cm:#4a5560;
-  --ok:#1d8048; --ok-bg:#e3f3ea; --warn:#b26a00; --warn-bg:#fdf0d9; --bad:#c62828; --bad-bg:#fbe5e5;
+  --c-fz:#3457b5; --c-mt:#9b1c3a; --c-cs:#0f9bd7; --c-cm:#66727e; --c-all:#16202a; --ok:#1d8048; --ok-bg:#e3f3ea; --warn:#b26a00; --warn-bg:#fdf0d9; --bad:#c62828; --bad-bg:#fbe5e5;
   --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
   --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
@@ -31,11 +31,11 @@ html{-webkit-text-size-adjust:100%} body{margin:0} [hidden]{display:none!importa
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#11161b; --surface:#1a2129; --surface-2:#212a33; --ink:#e7ecf1; --muted:#9aa6b2; --line:#2d3843;
   --accent:#f5c22b; --accent-ink:#1a1400; --brand:#3fb3b0; --fz:#7fa2f0; --mt:#ef7f9c; --cm:#a9b4bf;
-  --ok:#43b874; --ok-bg:#16301f; --warn:#e8a13a; --warn-bg:#33270f; --bad:#f0625f; --bad-bg:#3a1a1a; color-scheme:dark}}
+  --c-fz:#6b8fe3; --c-mt:#e389ab; --c-cs:#2fa8da; --c-cm:#9aa6b2; --c-all:#e7ecf1; --ok:#43b874; --ok-bg:#16301f; --warn:#e8a13a; --warn-bg:#33270f; --bad:#f0625f; --bad-bg:#3a1a1a; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#11161b; --surface:#1a2129; --surface-2:#212a33; --ink:#e7ecf1; --muted:#9aa6b2; --line:#2d3843;
   --accent:#f5c22b; --accent-ink:#1a1400; --brand:#3fb3b0; --fz:#7fa2f0; --mt:#ef7f9c; --cm:#a9b4bf;
-  --ok:#43b874; --ok-bg:#16301f; --warn:#e8a13a; --warn-bg:#33270f; --bad:#f0625f; --bad-bg:#3a1a1a; color-scheme:dark}
+  --c-fz:#6b8fe3; --c-mt:#e389ab; --c-cs:#2fa8da; --c-cm:#9aa6b2; --c-all:#e7ecf1; --ok:#43b874; --ok-bg:#16301f; --warn:#e8a13a; --warn-bg:#33270f; --bad:#f0625f; --bad-bg:#3a1a1a; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.4}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
@@ -165,6 +165,14 @@ textarea{min-height:84px;resize:vertical}
 .stk-i.ok{background:var(--ok-bg);border-color:var(--ok)}.stk-i.ok b{color:var(--ok)}
 .stk-i.bad{background:var(--bad-bg);border-color:var(--bad)}.stk-i.bad b,.stk-i.bad small{color:var(--bad);font-weight:700}
 .stk.big .stk-i b{font-size:40px}
+.tone{--tc:var(--c-all)} .tone-fz{--tc:var(--c-fz)} .tone-mt{--tc:var(--c-mt)} .tone-cs{--tc:var(--c-cs)} .tone-cm{--tc:var(--c-cm)}
+.kpi.tone,.card.tone{border-top:5px solid var(--tc)} .kpi.tone > b:not(.kv-bad){color:var(--tc)} .card.tone h3{color:var(--tc)}
+.tone .prog i{background:var(--tc)} .card.tone .mono[style*="font-size:26px"]{color:var(--tc)}
+.kv-bad{display:inline-flex;align-items:center;gap:4px;color:var(--bad);background:var(--bad-bg);border:1.5px solid var(--bad);border-radius:999px;padding:0 10px;font-weight:700;width:fit-content} .kpi > b.kv-bad{font-size:30px;padding:2px 14px}
+.sbar{display:flex;gap:2px;height:8px;margin-top:6px;border-radius:4px;overflow:hidden;background:var(--surface-2)} .sbar i{display:block;min-width:4px}
+.s-fz{background:var(--c-fz)} .s-mt{background:var(--c-mt)} .s-cm{background:var(--c-cm)}
+.slbl{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--muted)} .slbl i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:0}
+.d-fz{background:var(--c-fz)} .d-mt{background:var(--c-mt)} .d-cm{background:var(--c-cm)}
 </style>
 </head>
 <body>
@@ -221,10 +229,10 @@ const eqById = id => S.eq.find(e => e.id === id);
 const items = e => (ROUT[e.rutina] || {items:[]}).items;
 const isVeh = e => e.familia !== 'planta';
 const empOf = e => isVeh(e) ? 'COMUN' : (e.empresa || 'COMUN');
-const EMPL = {FATZE:'FATZE', MATRA:'MATRA', COMUN:'COMÚN'};
-const empBadge = e => `<span class="emp ${empOf(e)}" title="${empOf(e) === 'COMUN' ? 'Común a FATZE y MATRA' : esc(empOf(e))}">${EMPL[empOf(e)]}</span>`;
+const EMPL = {FATZE:'FATZE', MATRA:'MATRA', COMUN:'VEHÍCULO'};
+const empBadge = e => `<span class="emp ${empOf(e)}" title="${empOf(e) === 'COMUN' ? 'Vehículo (lo usan FATZE y MATRA)' : esc(empOf(e))}">${EMPL[empOf(e)]}</span>`;
 const inEmp = e => !V.emp || empOf(e) === V.emp;
-function empFilter(){ return `<div class="empf" role="group" aria-label="Empresa">${[['','Todas'],['FATZE','FATZE'],['MATRA','MATRA'],['COMUN','Vehículos comunes']].map(([k,t]) => `<button type="button" data-act="emp" data-v="${k}" aria-pressed="${V.emp === k}">${t}</button>`).join('')}</div>`; }
+function empFilter(){ return `<div class="empf" role="group" aria-label="Empresa">${[['','Todas'],['FATZE','FATZE'],['MATRA','MATRA'],['COMUN','Vehículos']].map(([k,t]) => `<button type="button" data-act="emp" data-v="${k}" aria-pressed="${V.emp === k}">${t}</button>`).join('')}</div>`; }
 function freqs(e){ if (isVeh(e)) return []; return [...new Set(items(e).map(i => i.f))].filter(f => FM[f]).sort((a,b) => FM[a]-FM[b]); }
 function curReading(e){ let r = e.base || 0; for (const g of S.reg) if (g.equipo === e.id && g.lectura > r) r = g.lectura; for (const s of S.serv) if (s.equipo === e.id && s.lectura > r) r = s.lectura; return r || null; }
 function weeklyUse(e){
@@ -351,7 +359,7 @@ function render(force){
   $role.textContent = (isSup() ? 'Supervisor' : (me || 'Mi perfil')) + ' ▾';
   $role.className = 'role' + (isSup() ? ' sup' : '');
   const tabs = isSup()
-    ? [['home','Tablero'],['eqs','Equipos y QR'],['cor','Correctivos', openCors().length],['hist','Historial'],['svc','Services km']]
+    ? [['home','Resumen'],['eqs','Equipos y QR'],['cor','Correctivos', openCors().length],['hist','Historial'],['svc','Services km']]
     : [['home','Inicio'],['eqs','Equipos'],['hist','Historial']];
   if (S.eq.some(isLaser)){ const low = stockList().filter(st => stockState(st).cls === 'bad').length; tabs.push(['stock','Consumibles', low || 0]); }
   if (!tabs.find(t => t[0] === V.tab)) V.tab = 'home';
@@ -392,7 +400,7 @@ function renderInicio(){
   if (V.emp !== 'COMUN') h += progCard('Preventivos mensuales de ' + MES[ms.getMonth()] + (V.emp ? ' · ' + V.emp : ''), mp, `${mp.done} de ${mp.total} hechos` + (mp.finished ? ` · terminados el ${fd(mp.finished)}` : ''));
   if (V.emp !== 'COMUN') h += perCard(periodProgress(new Date()));
   if (!V.emp || V.emp === 'FATZE') h += stockCard();
-  if (!V.emp || V.emp === 'COMUN') h += progCard('Check-lists de esta semana (vehículos comunes)', wk, `${wk.done} de ${wk.total} vehículos y autoelevadores · semana del ${fd(wk.w0.toISOString())}`);
+  if (!V.emp || V.emp === 'COMUN') h += progCard('Check-lists de esta semana · vehículos', wk, `${wk.done} de ${wk.total} vehículos y autoelevadores · semana del ${fd(wk.w0.toISOString())}`);
   const t = opTasks();
   h += `<h2>Mis pendientes (${t.length})</h2>`;
   h += t.length ? `<div class="list">${t.map(x => `<button type="button" class="task ${x.over ? 'over' : 'due'}" data-act="task" data-id="${esc(x.e.id)}" data-k="${x.kind}" data-f="${esc(x.f||'')}"><span><b>${empBadge(x.e)} ${esc(x.e.name)} · ${esc(x.label)}</b><span class="sub">${esc(x.sub)}</span></span><span class="chip ${x.over ? 'bad' : 'warn'}">${x.over ? 'Vencido' : 'Pendiente'}</span></button>`).join('')}</div>`
@@ -403,7 +411,7 @@ function renderInicio(){
 function eqTiles(list){
   return `<div class="tiles">${list.map(e => { const st = eqState(e); return `<button type="button" class="tile" data-act="open" data-id="${esc(e.id)}"><span class="dot ${st.color}" aria-label="Estado ${st.color}"></span><span><b>${esc(e.name)} ${empBadge(e)}</b><span class="sub">${esc(isTab(e) ? 'Tablero eléctrico' + (e.marca ? ' · ' + e.marca : '') : FAM[e.familia])} · ${esc(st.head)}</span></span><span class="small muted">›</span></button>`; }).join('')}</div>`;
 }
-function groups(){ const tab = e => e.rutina === 'TABLERO ELÉCTRICO'; const g = [['FATZE · equipos de planta', S.eq.filter(e => empOf(e) === 'FATZE' && !tab(e))], ['FATZE · tableros eléctricos', S.eq.filter(e => empOf(e) === 'FATZE' && tab(e))], ['MATRA · equipos de planta', S.eq.filter(e => empOf(e) === 'MATRA' && !tab(e))], ['MATRA · tableros eléctricos', S.eq.filter(e => empOf(e) === 'MATRA' && tab(e))], ['Vehículos y autoelevadores · comunes a FATZE y MATRA', S.eq.filter(isVeh)]]; return g.filter(x => x[1].length && (!V.emp || (V.emp === 'COMUN' ? x[1].every(isVeh) : x[1].every(e => empOf(e) === V.emp)))); }
+function groups(){ const tab = e => e.rutina === 'TABLERO ELÉCTRICO'; const g = [['FATZE · equipos de planta', S.eq.filter(e => empOf(e) === 'FATZE' && !tab(e))], ['FATZE · tableros eléctricos', S.eq.filter(e => empOf(e) === 'FATZE' && tab(e))], ['MATRA · equipos de planta', S.eq.filter(e => empOf(e) === 'MATRA' && !tab(e))], ['MATRA · tableros eléctricos', S.eq.filter(e => empOf(e) === 'MATRA' && tab(e))], ['Vehículos y autoelevadores · FATZE y MATRA', S.eq.filter(isVeh)]]; return g.filter(x => x[1].length && (!V.emp || (V.emp === 'COMUN' ? x[1].every(isVeh) : x[1].every(e => empOf(e) === V.emp)))); }
 function renderEquipos(){
   if (!S.loaded) return `<p class="muted">Cargando…</p>`;
   if (!S.eq.length) return `<div class="empty">Todavía no hay equipos cargados.</div>`;
@@ -440,7 +448,7 @@ function renderEquipo(){
   if (!e) return `<button class="link" data-act="home">‹ Volver</button><div class="empty">No se encontró el equipo "${esc(V.eq)}". Revisá el QR.</div>`;
   const st = eqState(e), cur = curReading(e), ms = monthStart(new Date());
   let h = `<button class="link" data-act="home">‹ Volver</button>
-  <section class="card"><div class="row"><div><h1>${esc(e.name)}</h1><p>${empBadge(e)} <span class="muted">${empOf(e) === 'COMUN' ? 'Común a FATZE y MATRA' : 'Equipo de ' + esc(empOf(e))}</span></p><p class="muted">${esc(isTab(e) ? 'Tablero eléctrico' : FAM[e.familia])}${e.marca ? ' · ' + (isTab(e) ? 'Ubicación: ' : '') + esc(e.marca) : ''}${e.dominio ? ' · ' + esc(e.dominio) : ''}</p></div>
+  <section class="card"><div class="row"><div><h1>${esc(e.name)}</h1><p>${empBadge(e)} <span class="muted">${empOf(e) === 'COMUN' ? 'Vehículo de FATZE y MATRA' : 'Equipo de ' + esc(empOf(e))}</span></p><p class="muted">${esc(isTab(e) ? 'Tablero eléctrico' : FAM[e.familia])}${e.marca ? ' · ' + (isTab(e) ? 'Ubicación: ' : '') + esc(e.marca) : ''}${e.dominio ? ' · ' + esc(e.dominio) : ''}</p></div>
     ${e.medidor ? `<div style="text-align:right"><div class="mono" style="font-size:24px;font-weight:600">${fmt(cur)} ${e.medidor === 'h' ? 'h' : 'km'}</div><div class="hint">última lectura</div></div>` : ''}</div>
     <div class="banner ${st.color === 'rojo' ? 'bad' : st.color === 'verde' ? 'ok' : ''}" style="display:flex;gap:10px;align-items:center"><span class="dot ${st.color}"></span><b>${esc(st.head)}</b></div></section>`;
   if (!readOnly()){
@@ -489,12 +497,12 @@ function stockQty(item){
 }
 function stockState(st){ const q = stockQty(st.id), min = Number(st.minimo) || 0;
   if (q === null) return {q, cls:'neutral', t:'Sin cargar'};
-  if (q <= 0) return {q, cls:'bad', t:'SIN STOCK'};
-  if (q <= min) return {q, cls:'bad', t:'Quedan ' + q + ': hay que pedir'};
+  if (q <= 0) return {q, cls:'bad', t:'⚠ SIN STOCK'};
+  if (q <= min) return {q, cls:'bad', t:'⚠ Quedan ' + q + ': hay que pedir'};
   return {q, cls:'ok', t:'Stock OK'}; }
 function stockChips(){ return `<div class="stk">${stockList().map(st => { const s = stockState(st); return `<button type="button" class="stk-i ${s.cls}" data-act="tab" data-k="stock"><b>${s.q === null ? '—' : s.q}</b><span>${esc(st.nombre)}</span><small>${esc(s.t)}</small></button>`; }).join('')}</div>`; }
 function stockCard(title){ if (!S.eq.some(isLaser)) return ''; const low = stockList().filter(st => { const s = stockState(st); return s.cls === 'bad'; });
-  return `<section class="card ${low.length ? 'l-bad' : ''}"><div class="row"><h3>${esc(title || 'Consumibles láser')}</h3><button class="link small" data-act="tab" data-k="stock">Ver stock ›</button></div><p class="small muted">Stock compartido de LÁSER 1 y LÁSER 2.${low.length ? ' <b style="color:var(--bad)">Hay que pedir: ' + esc(low.map(x => x.nombre).join(', ')) + '.</b>' : ''}</p>${stockChips()}</section>`; }
+  return `<section class="card tone tone-cs"><div class="row"><h3>${esc(title || 'Consumibles láser')}</h3><button class="link small" data-act="tab" data-k="stock">Ver stock ›</button></div><p class="small muted">Stock compartido de LÁSER 1 y LÁSER 2.${low.length ? ' <b class="kv-bad">⚠ Hay que pedir: ' + esc(low.map(x => x.nombre).join(', ')) + '.</b>' : ''}</p>${stockChips()}</section>`; }
 /* Idea 1: cuánto dura cada consumible (días entre cambios del mismo repuesto en el mismo láser). */
 function duraciones(){
   const out = [];
@@ -645,6 +653,16 @@ function corCard(c){
       : `<div class="actions"><button class="btn sm" data-act="pdf-cor" data-id="${esc(c.id)}">PDF</button>${isSup() && st !== 'cerrado' ? `<button class="btn sm primary" data-act="close" data-id="${esc(c.id)}">Cerrar y liberar</button>` : ''}${isSup() ? delCtrl('correctivos', c.id) : ''}</div>`}
   </article>`;
 }
+const TONE = {FATZE:'fz', MATRA:'mt', COMUN:'cm', '':'all'};
+const toneOf = emp => 'tone tone-' + (TONE[emp || ''] || 'all');
+/* Barra 100 % apilada por empresa (estilo Power BI): cuánto aporta FATZE, MATRA y Vehículos a un total. */
+function splitBar(list, getEq){
+  const c = {FATZE:0, MATRA:0, COMUN:0}; for (const x of list){ const e = getEq(x); if (e) c[empOf(e)]++; }
+  const tot = c.FATZE + c.MATRA + c.COMUN; if (!tot) return '';
+  const seg = [['FATZE','fz'],['MATRA','mt'],['COMUN','cm']].filter(([k]) => c[k]);
+  return `<div class="sbar" role="img" aria-label="${seg.map(([k]) => EMPL[k] + ' ' + c[k]).join(', ')}">${seg.map(([k, t]) => `<i class="s-${t}" style="flex:${c[k]}" title="${EMPL[k]}: ${c[k]}"></i>`).join('')}</div><span class="slbl">${seg.map(([k, t]) => `<span><i class="d-${t}"></i>${k === 'COMUN' ? 'Vehículos' : esc(EMPL[k])} ${c[k]}</span>`).join('')}</span>`;
+}
+const alertNum = n => n ? `<b class="kv-bad">⚠ ${n}</b>` : `<b>0</b>`;
 function renderTablero(){
   if (!S.loaded) return `<p class="muted">Cargando…</p>`;
   const ms = V.month, mp = monthProgress(ms), wk = weekChecks(), eqIn = e => e && (V.emp === 'COMUN' ? isVeh(e) : V.emp ? empOf(e) === V.emp : true), oc = openCors().filter(c => eqIn(eqById(c.equipo)));
@@ -652,19 +670,21 @@ function renderTablero(){
   const venc = []; if (V.emp !== 'COMUN') for (const e of S.eq) if (!isVeh(e) && eqIn(e)) for (const f of freqs(e)){ const q = prevIn(e, f, ms); if (q.over) venc.push({e, f}); }
   const pf = monthProgress(ms, 'FATZE'), pm = monthProgress(ms, 'MATRA');
   let h = empFilter() + `<div class="row"><button class="btn sm" data-act="month" data-d="-1" aria-label="Mes anterior">‹</button><h1 style="text-transform:capitalize">${MES[ms.getMonth()]} ${ms.getFullYear()}</h1><button class="btn sm" data-act="month" data-d="1" aria-label="Mes siguiente">›</button></div>`;
-  if (!V.emp) h += `<div class="kpis">${[['FATZE',pf],['MATRA',pm]].map(([n,p]) => `<button type="button" class="kpi" data-act="emp" data-v="${n}" style="text-align:left;cursor:pointer;color:inherit"><span><span class="emp ${n}">${n}</span> mensuales</span><b>${p.pct}%</b><div class="prog"><i style="width:${p.pct}%"></i></div><span>${p.done} de ${p.total}${p.finished ? ' · terminados el ' + fd(p.finished) : ''}</span></button>`).join('')}</div>`;
+  if (!V.emp) h += `<div class="kpis">${[['FATZE',pf],['MATRA',pm]].map(([n,p]) => `<button type="button" class="kpi ${toneOf(n)}" data-act="emp" data-v="${n}" style="text-align:left;cursor:pointer"><span><span class="emp ${n}">${n}</span> mensuales</span><b>${p.pct}%</b><div class="prog"><i style="width:${p.pct}%"></i></div><span>${p.done} de ${p.total}${p.finished ? ' · terminados el ' + fd(p.finished) : ''}</span></button>`).join('')}</div>`;
   if (V.emp !== 'COMUN') h += progCard('Preventivos mensuales' + (V.emp ? ' · ' + V.emp : ' · total'), mp, `${mp.done} de ${mp.total} preventivos mensuales hechos` + (mp.finished ? ` · <b>terminados el ${fd(mp.finished)}</b>` : mp.total ? ` · faltan ${mp.total - mp.done}` : ''));
+  const tn = toneOf(V.emp), regsM = S.reg.filter(r => eqIn(eqById(r.equipo)) && r.at >= ms.toISOString() && r.at < addMonths(ms,1).toISOString()), fueraL = S.eq.filter(e => eqIn(e) && eqState(e).color === 'rojo');
+  h = h.replace(/<section class="card">(<div class="row"><h3>Preventivos mensuales)/, `<section class="card ${tn}">$1`);
   h += `<div class="kpis">
-    ${V.emp === 'COMUN' ? `<div class="kpi"><b>${wk.pct}%</b><span>Check-lists de esta semana (${wk.done} de ${wk.total})</span></div>` : `<div class="kpi"><b style="color:${venc.length ? 'var(--bad)' : 'inherit'}">${venc.length}</b><span>Preventivos vencidos${V.emp ? ' de ' + V.emp : ''}${venc.length && venc.length <= 3 ? ': ' + esc(venc.map(x => x.e.name + ' (' + x.f.toLowerCase() + ')').join(', ')) : ''}</span></div>`}
-    <div class="kpi"><b>${oc.length}</b><span>Correctivos abiertos${graves ? ` · <strong style="color:var(--bad)">${graves} grave(s)</strong>` : ''}</span></div>
-    <div class="kpi"><b style="color:${fuera ? 'var(--bad)' : 'inherit'}">${fuera}</b><span>Equipos que no se pueden usar</span></div>
-    <div class="kpi"><b>${S.reg.filter(r => eqIn(eqById(r.equipo)) && r.at >= ms.toISOString() && r.at < addMonths(ms,1).toISOString()).length}</b><span>Registros cargados en el mes</span></div></div>`;
+    ${V.emp === 'COMUN' ? `<div class="kpi ${tn}"><b>${wk.pct}%</b><span>Check-lists de esta semana (${wk.done} de ${wk.total})</span><div class="prog"><i style="width:${wk.pct}%"></i></div></div>` : `<div class="kpi ${tn}">${alertNum(venc.length)}<span>Preventivos vencidos${V.emp ? ' de ' + V.emp : ''}${venc.length && venc.length <= 3 ? ': ' + esc(venc.map(x => x.e.name + ' (' + x.f.toLowerCase() + ')').join(', ')) : ''}</span></div>`}
+    <div class="kpi ${tn}"><b>${oc.length}</b><span>Correctivos abiertos${graves ? ` · <strong class="kv-bad">⚠ ${graves} grave(s)</strong>` : ''}</span>${!V.emp ? splitBar(oc, c => eqById(c.equipo)) : ''}</div>
+    <div class="kpi ${tn}">${alertNum(fuera)}<span>Equipos que no se pueden usar</span>${!V.emp ? splitBar(fueraL, e => e) : ''}</div>
+    <div class="kpi ${tn}"><b>${regsM.length}</b><span>Registros cargados en el mes</span>${!V.emp ? splitBar(regsM, r => eqById(r.equipo)) : ''}</div></div>`;
   const pp = periodProgress(new Date(Math.min(Date.now(), addMonths(ms, 1).getTime() - 1)));
-  if (V.emp !== 'COMUN') h += perCard(pp);
+  if (V.emp !== 'COMUN') h += perCard(pp).replace('<section class="card">', `<section class="card ${tn}">`);
   if (!V.emp || V.emp === 'FATZE') h += stockCard();
   if (V.emp !== 'COMUN') h += `<h2>Preventivos mensuales</h2>`;
   if (V.emp !== 'COMUN') h += mp.rows.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Equipo</th><th>Frecuencia</th><th>Estado</th><th></th></tr></thead><tbody>${mp.rows.sort((a,b) => (!!a.done - !!b.done) || (b.over - a.over)).map(r => `<tr><td><button class="link" data-act="open" data-id="${esc(r.e.id)}">${esc(r.e.name)}</button><br>${empBadge(r.e)}</td><td>${esc(r.f)}</td><td>${r.done ? `<span class="chip ok">Hecho ${fd(r.done.at).slice(0,5)}</span><br><span class="small muted">${esc(who(r.done.by))}</span>` : `<span class="chip ${r.over ? 'bad' : 'warn'}">${r.over ? 'Vencido' : 'Pendiente'}</span>`}</td><td>${r.done ? `<button class="link small" data-act="pdf-reg" data-id="${esc(r.done.id)}">PDF</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">No hay preventivos programados este mes.</div>`;
-  if (V.emp === 'COMUN') h += `<h2>Check-lists de esta semana · vehículos comunes</h2><div class="scroll"><table class="tbl"><thead><tr><th>Unidad</th><th>Lunes</th><th>Viajes</th></tr></thead><tbody>${wk.rows.map(r => `<tr><td><button class="link" data-act="open" data-id="${esc(r.e.id)}">${esc(r.e.name)}</button></td><td>${r.done ? `<span class="chip ${r.done.graves ? 'bad' : r.done.desvios ? 'warn' : 'ok'}">Hecho ${fd(r.done.at).slice(0,5)}</span><br><span class="small muted">${esc(who(r.done.by))}</span>` : '<span class="chip warn">Pendiente</span>'}</td><td class="mono">${r.trips}</td></tr>`).join('')}</tbody></table></div>`;
+  if (V.emp === 'COMUN') h += `<h2>Check-lists de esta semana · vehículos</h2><div class="scroll"><table class="tbl"><thead><tr><th>Unidad</th><th>Lunes</th><th>Viajes</th></tr></thead><tbody>${wk.rows.map(r => `<tr><td><button class="link" data-act="open" data-id="${esc(r.e.id)}">${esc(r.e.name)}</button></td><td>${r.done ? `<span class="chip ${r.done.graves ? 'bad' : r.done.desvios ? 'warn' : 'ok'}">Hecho ${fd(r.done.at).slice(0,5)}</span><br><span class="small muted">${esc(who(r.done.by))}</span>` : '<span class="chip warn">Pendiente</span>'}</td><td class="mono">${r.trips}</td></tr>`).join('')}</tbody></table></div>`;
   return h;
 }
 function renderCorrectivos(){
@@ -917,7 +937,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 4 dic · mínimos</p>
+  <p class="hint">Versión de la app: 4 dic · resumen</p>
   <section class="card"><h3>Supervisor o coordinador</h3>
    ${canEdit ? `<p>En este celular estás como supervisor.</p><div class="actions"><button class="btn sm" data-act="toggle-view">${V.asOp ? 'Volver a la vista de supervisor' : 'Ver la app como operador'}</button><button class="btn sm danger" data-act="sup-out">Salir del perfil supervisor</button></div>`
      : `<p class="small muted">Con la clave de supervisor tenés acceso completo: tablero, cierre de correctivos, equipos, QR y services.</p><div class="field"><label for="p-pin">Clave</label><input id="p-pin" type="password" inputmode="numeric" autocomplete="off"></div><div class="hint" id="p-err"></div><button class="btn sm" data-act="sup-in">Entrar como supervisor</button>`}</section>
@@ -1110,7 +1130,7 @@ async function pdfCor(id){
   const e = eqById(c.equipo), cl = S.cie[c.id]; await ensureNames([c.by, cl && cl.by]);
   const doc = pdfDoc(), foot = appFoot(c);
   const hd = {t1: 'REGISTRO DE MANTENIMIENTO CORRECTIVO', code: 'Respaldo de la app de Mantenimiento', band: e ? e.name : c.equipo, rev: '', fecha: '', refs: [],
-    lines: [[[13, 'Fecha:', fd(c.at)], [62, 'Empresa:', e ? (empOf(e) === 'COMUN' ? 'Común FATZE y MATRA' : empOf(e)) : '-'], [124, 'Cargado por:', who(c.by)]],
+    lines: [[[13, 'Fecha:', fd(c.at)], [62, 'Empresa:', e ? (empOf(e) === 'COMUN' ? 'Vehículo (FATZE y MATRA)' : empOf(e)) : '-'], [124, 'Cargado por:', who(c.by)]],
       [[13, 'Tipo:', c.tipo || c.item || '-'], [62, 'Gravedad:', GRAV[c.grav] || '-'], [124, 'Fuera de servicio:', c.fuera ? 'Sí' : 'No']]]};
   let y = frmHeader(doc, hd);
   const rows = [{t: 'Origen', obs: c.origen === 'reporte' ? 'Reporte directo' : c.origen === 'checklist' ? 'Check-list' : 'Preventivo', min: 8}, {t: 'Descripción de la falla', obs: c.desc || '-', min: 14},
@@ -1180,7 +1200,7 @@ async function pdfQR(list){
     const m = qrMatrix(eqUrl(e)), n = m.length, size = 55, cell = size/n, qx = x0 + (cw-4-size)/2, qy = y0 + 6;
     doc.setFillColor(0,0,0); for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) doc.rect(qx + c*cell, qy + r*cell, cell + 0.02, cell + 0.02, 'F');
     doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.text(PDFSAFE(e.name), x0 + (cw-4)/2, qy + size + 9, {align:'center', maxWidth: cw-10});
-    doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.text(PDFSAFE((empOf(e) === 'COMUN' ? 'Comun FATZE y MATRA' : empOf(e)) + ' - ' + (isTab(e) ? 'Tablero electrico' + (e.marca ? ' - ' + e.marca : '') : FAM[e.familia])), x0 + (cw-4)/2, qy + size + 15, {align:'center'});
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.text(PDFSAFE((empOf(e) === 'COMUN' ? 'Vehiculo (FATZE y MATRA)' : empOf(e)) + ' - ' + (isTab(e) ? 'Tablero electrico' + (e.marca ? ' - ' + e.marca : '') : FAM[e.familia])), x0 + (cw-4)/2, qy + size + 15, {align:'center'});
     doc.text('Escanear con la camara: preventivo, check-list o correctivo', x0 + (cw-4)/2, qy + size + 20, {align:'center', maxWidth: cw-10});
   });
   await save(list.length === 1 ? `QR_${list[0].id}.pdf` : 'QR_equipos.pdf', doc);
