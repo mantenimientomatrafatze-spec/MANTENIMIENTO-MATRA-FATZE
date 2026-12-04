@@ -159,6 +159,12 @@ textarea{min-height:84px;resize:vertical}
 .grp .sub{display:block;font-size:13px;opacity:.75;margin-top:2px}.grp .chev{font-size:20px;padding-left:10px}
 .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
 .tchip{display:flex;align-items:center;gap:8px;justify-content:center;padding:12px 6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;min-height:48px}
+.stk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.stk-i{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0}
+.stk-i b{font:700 30px var(--display);line-height:1}.stk-i span{font-weight:600}.stk-i small{font-size:12px;color:var(--muted)}
+.stk-i.ok{background:var(--ok-bg);border-color:var(--ok)}.stk-i.ok b{color:var(--ok)}
+.stk-i.bad{background:var(--bad-bg);border-color:var(--bad)}.stk-i.bad b,.stk-i.bad small{color:var(--bad);font-weight:700}
+.stk.big .stk-i b{font-size:40px}
 </style>
 </head>
 <body>
@@ -201,7 +207,7 @@ const mondayOf = d => { const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.
 const today0 = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
 
 /* ---------- Estado ---------- */
-const S = {eq:[], plan:[], reg:[], cor:[], cie:{}, serv:[], cfg:{}, fotos:[], loaded:false, stale:false};
+const S = {eq:[], plan:[], reg:[], cor:[], cie:{}, serv:[], cfg:{}, fotos:[], stock:[], mov:[], loaded:false, stale:false};
 const V = {emp:'',tab:'home', screen:'home', eq:null, asOp:false, month:monthStart(new Date()), msg:null, hist:'', tf:null, done:null};
 let F = null;
 let me = null, canEdit = false, canWrite = true, supPin = '', deferredPrompt = null;
@@ -338,7 +344,7 @@ function qrSvg(text){
 const eqUrl = e => APP_URL + '#' + e.id;
 
 /* ---------- Render ---------- */
-function formOpen(){ return V.screen === 'form' || V.screen === 'cor' || V.screen === 'perfil' || !!V.tf; }
+function formOpen(){ return V.screen === 'form' || V.screen === 'cor' || V.screen === 'cons' || V.screen === 'perfil' || !!V.tf; }
 function render(force){
   if (!force && formOpen()){ pending = true; return; }
   pending = false;
@@ -347,6 +353,7 @@ function render(force){
   const tabs = isSup()
     ? [['home','Tablero'],['eqs','Equipos y QR'],['cor','Correctivos', openCors().length],['hist','Historial'],['svc','Services km']]
     : [['home','Inicio'],['eqs','Equipos'],['hist','Historial']];
+  if (S.eq.some(isLaser)){ const low = stockList().filter(st => stockState(st).cls === 'bad').length; tabs.push(['stock','Consumibles', low || 0]); }
   if (!tabs.find(t => t[0] === V.tab)) V.tab = 'home';
   $tabs.innerHTML = tabs.map(([k,t,n]) => `<button type="button" data-act="tab" data-k="${k}" aria-pressed="${V.tab === k && V.screen === 'home'}">${t}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
   let h = '';
@@ -362,6 +369,8 @@ function render(force){
   else if (V.screen === 'form') h += renderForm();
   else if (V.screen === 'cor') h += renderCorForm();
   else if (V.screen === 'done') h += renderDone();
+  else if (V.screen === 'cons') h += renderConsForm();
+  else if (V.tab === 'stock') h += renderStock();
   else if (V.tab === 'eqs') h += renderEquipos();
   else if (V.tab === 'cor') h += renderCorrectivos();
   else if (V.tab === 'hist') h += renderHist();
@@ -382,6 +391,7 @@ function renderInicio(){
   let h = `<div><h1>Hola${me ? ', ' + esc(me.split(' ')[0]) : ''}</h1><p class="muted">Escaneá el QR del equipo con la cámara del celular, o elegilo de la lista.</p></div>` + empFilter();
   if (V.emp !== 'COMUN') h += progCard('Preventivos mensuales de ' + MES[ms.getMonth()] + (V.emp ? ' · ' + V.emp : ''), mp, `${mp.done} de ${mp.total} hechos` + (mp.finished ? ` · terminados el ${fd(mp.finished)}` : ''));
   if (V.emp !== 'COMUN') h += perCard(periodProgress(new Date()));
+  if (!V.emp || V.emp === 'FATZE') h += stockCard();
   if (!V.emp || V.emp === 'COMUN') h += progCard('Check-lists de esta semana (vehículos comunes)', wk, `${wk.done} de ${wk.total} vehículos y autoelevadores · semana del ${fd(wk.w0.toISOString())}`);
   const t = opTasks();
   h += `<h2>Mis pendientes (${t.length})</h2>`;
@@ -437,7 +447,9 @@ function renderEquipo(){
     if (isVeh(e)) h += `<button class="btn big primary" data-act="start-check" data-id="${esc(e.id)}">Hacer check-list</button>`;
     else h += `<button class="btn big primary" data-act="start-prev" data-id="${esc(e.id)}">Cargar preventivo</button>`;
     h += `<button class="btn big" data-act="start-cor" data-id="${esc(e.id)}">Cargar correctivo</button>`;
+    if (isLaser(e)) h += `<button class="btn big" data-act="start-cons" data-id="${esc(e.id)}">Cambiar consumible</button>`;
   }
+  if (isLaser(e)) h += stockCard('Consumibles · stock compartido');
   // Plan y frecuencias
   h += `<section class="card"><h3>Frecuencias</h3>`;
   if (isVeh(e)){
@@ -460,11 +472,116 @@ function renderEquipo(){
   h += `<h2>Historial (trazabilidad)</h2>` + timeline(e.id, 12);
   return h;
 }
+/* ---------- Consumibles del láser (stock compartido de los dos láser) ---------- */
+const STOCK_DEF = [['capacitivo','Capacitivo'],['lente','Lente'],['boquilla','Boquilla']];
+const MOTIVOS_C = ['Desgaste normal','Golpe o choque','Suciedad o quemado','Mala calidad de corte','Otro'];
+const isLaser = e => !!e && e.rutina === 'LÁSER';
+const plural = (n, s) => n === 1 ? s.toLowerCase() : s.toLowerCase() + 's';
+function stockList(){ return STOCK_DEF.map(([id, nombre]) => Object.assign({id, nombre, minimo:3}, (S.stock || []).find(x => x.id === id) || {})); }
+const movKey = m => (m.at || '') + (m.cargado || '');
+function stockQty(item){
+  let q = null;
+  for (const m of (S.mov || []).filter(m => m.item === item).sort((a,b) => movKey(a) < movKey(b) ? -1 : 1)){
+    const c = Number(m.cant) || 0;
+    if (m.tipo === 'ajuste') q = c; else if (m.tipo === 'compra') q = (q || 0) + c; else if (m.tipo === 'cambio' && q !== null) q -= (c || 1);
+  }
+  return q;
+}
+function stockState(st){ const q = stockQty(st.id), min = Number(st.minimo) || 0;
+  if (q === null) return {q, cls:'neutral', t:'Sin cargar'};
+  if (q <= 0) return {q, cls:'bad', t:'SIN STOCK'};
+  if (q <= min) return {q, cls:'bad', t:'Quedan ' + q + ': hay que pedir'};
+  return {q, cls:'ok', t:'Stock OK'}; }
+function stockChips(){ return `<div class="stk">${stockList().map(st => { const s = stockState(st); return `<button type="button" class="stk-i ${s.cls}" data-act="tab" data-k="stock"><b>${s.q === null ? '—' : s.q}</b><span>${esc(st.nombre)}</span><small>${esc(s.t)}</small></button>`; }).join('')}</div>`; }
+function stockCard(title){ if (!S.eq.some(isLaser)) return ''; const low = stockList().filter(st => { const s = stockState(st); return s.cls === 'bad'; });
+  return `<section class="card ${low.length ? 'l-bad' : ''}"><div class="row"><h3>${esc(title || 'Consumibles láser')}</h3><button class="link small" data-act="tab" data-k="stock">Ver stock ›</button></div><p class="small muted">Stock compartido de LÁSER 1 y LÁSER 2.${low.length ? ' <b style="color:var(--bad)">Hay que pedir: ' + esc(low.map(x => x.nombre).join(', ')) + '.</b>' : ''}</p>${stockChips()}</section>`; }
+/* Idea 1: cuánto dura cada consumible (días entre cambios del mismo repuesto en el mismo láser). */
+function duraciones(){
+  const out = [];
+  for (const e of S.eq.filter(isLaser)) for (const [id, nombre] of STOCK_DEF){
+    const cs = (S.mov || []).filter(m => m.tipo === 'cambio' && m.item === id && m.equipo === e.id).sort((a,b) => a.at < b.at ? -1 : 1);
+    const gaps = []; for (let i = 1; i < cs.length; i++) gaps.push((Date.parse(cs[i].at) - Date.parse(cs[i-1].at)) / 864e5);
+    const last = cs[cs.length - 1];
+    out.push({e, id, nombre, n: cs.length, prom: gaps.length ? Math.round(gaps.reduce((a,b) => a + b, 0) / gaps.length) : null, last, desde: last ? Math.floor((Date.now() - Date.parse(last.at)) / 864e5) : null});
+  }
+  return out;
+}
+/* Idea 2: motivos más frecuentes por consumible. */
+function motivosCount(id){ const m = {}; for (const x of (S.mov || []).filter(x => x.tipo === 'cambio' && x.item === id)){ const k = String(x.motivo || 'Sin motivo').replace(/^Otro:.*/, 'Otro'); m[k] = (m[k] || 0) + 1; } return Object.entries(m).sort((a,b) => b[1] - a[1]); }
+function renderStock(){
+  if (!S.loaded) return `<p class="muted">Cargando…</p>`;
+  const sup = isSup(), t = V.tf && ['compra','ajuste','min'].includes(V.tf.t) ? V.tf : null;
+  let h = `<div><h1>Consumibles láser</h1><p class="muted">Capacitivo, lente y boquilla. El stock es uno solo para LÁSER 1 y LÁSER 2. Cada cambio que registra el operador descuenta 1.</p></div>`;
+  h += `<div class="stk big">${stockList().map(st => { const s = stockState(st); return `<div class="stk-i ${s.cls}"><b>${s.q === null ? '—' : s.q}</b><span>${esc(st.nombre)}</span><small>${esc(s.t)} · mínimo ${esc(st.minimo)}</small></div>`; }).join('')}</div>`;
+  if (stockList().some(st => stockQty(st.id) === null)) h += `<p class="hint">"Sin cargar": todavía no se contó el stock. El supervisor lo carga con "Ajustar por conteo".</p>`;
+  if (S.eq.some(isLaser) && !readOnly()) h += `<div class="actions">${S.eq.filter(isLaser).map(e => `<button class="btn primary" data-act="start-cons" data-id="${esc(e.id)}">Cambiar consumible · ${esc(e.name)}</button>`).join('')}</div>`;
+  if (sup){
+    if (t){
+      const sel = `<select id="k-item">${STOCK_DEF.map(([id, n]) => `<option value="${id}" ${t.item === id ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+      h += `<section class="card"><h3>${t.t === 'compra' ? 'Ingresar compra' : t.t === 'ajuste' ? 'Ajustar por conteo' : 'Cambiar mínimos'}</h3>`;
+      if (t.t === 'min') h += stockList().map(st => `<div class="field"><label for="k-min-${st.id}">${esc(st.nombre)}: avisar cuando queden</label><input id="k-min-${st.id}" type="number" inputmode="numeric" min="0" value="${esc(st.minimo)}" style="max-width:140px"></div>`).join('');
+      else h += `<div class="field"><label for="k-item">Consumible</label>${sel}</div><div class="field"><label for="k-cant">${t.t === 'compra' ? 'Cantidad que entró' : 'Cantidad que hay contada'}</label><input id="k-cant" type="number" inputmode="numeric" min="0" style="max-width:140px"></div>
+        <div class="field"><label for="k-nota">${t.t === 'compra' ? 'Proveedor / remito (opcional)' : 'Motivo del ajuste'}</label><input id="k-nota" type="text"></div>`;
+      h += `${t.err ? `<p class="small" style="color:var(--bad)">${esc(t.err)}</p>` : ''}<div class="actions"><button class="btn sm primary" data-act="stock-ok">Guardar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></section>`;
+    } else h += `<div class="actions"><button class="btn sm" data-act="stock-f" data-k="compra">Ingresar compra</button><button class="btn sm" data-act="stock-f" data-k="ajuste">Ajustar por conteo</button><button class="btn sm" data-act="stock-f" data-k="min">Cambiar mínimos</button></div>`;
+  }
+  // Estadísticas
+  const du = duraciones();
+  h += `<h2>Cuánto dura cada consumible</h2><p class="small muted">Días promedio entre un cambio y el siguiente del mismo repuesto en el mismo láser. Sirve para definir la periodicidad.</p>
+    <table class="tbl"><thead><tr><th>Consumible</th><th>Cambios</th><th>Dura (prom.)</th><th>Último</th></tr></thead><tbody>${du.map(x => `<tr><td><b>${esc(x.nombre)}</b><br><span class="small muted">${esc(x.e.name)}</span></td><td class="mono">${x.n}</td><td>${x.prom != null ? `<b>${x.prom} días</b>` : '<span class="muted small">faltan datos</span>'}</td><td class="small">${x.last ? fd(x.last.at).slice(0,5) + `<br><span class="muted">hace ${x.desde} d</span>` : '—'}</td></tr>`).join('')}</tbody></table>
+    <p class="hint">El promedio aparece desde el segundo cambio de cada repuesto en cada láser.</p>`;
+  h += `<h2>Por qué se cambian</h2>${STOCK_DEF.map(([id, n]) => { const mc = motivosCount(id), tot = mc.reduce((a,b) => a + b[1], 0);
+    return `<section class="card"><div class="row"><h3>${esc(n)}</h3><span class="small muted">${tot} cambio(s)</span></div>${mc.length ? mc.map(([k, c]) => `<div style="margin-top:8px"><div class="row small"><span>${esc(k)}</span><span class="mono">${c} · ${Math.round(100*c/tot)}%</span></div><div class="prog"><i style="width:${Math.round(100*c/tot)}%"></i></div></div>`).join('') : '<p class="small muted">Sin cambios todavía.</p>'}</section>`; }).join('')}`;
+  // Movimientos
+  const mv = (S.mov || []).slice().sort((a,b) => movKey(a) < movKey(b) ? 1 : -1).slice(0, 60);
+  h += `<h2>Movimientos</h2>` + (mv.length ? `<div class="timeline">${mv.map(m => evHtml({at:m.at, kind:'mov', r:m})).join('')}</div>` : `<div class="empty">Todavía no hay movimientos.</div>`);
+  return h;
+}
+function movHtml(m){
+  const n = (STOCK_DEF.find(x => x[0] === m.item) || [0, m.item])[1], e = eqById(m.equipo);
+  const tt = m.tipo === 'cambio' ? `Cambio de ${n.toLowerCase()}${e ? ' · ' + esc(e.name) : ''}` : m.tipo === 'compra' ? `Compra: +${esc(m.cant)} ${plural(Number(m.cant), n)}` : `Conteo de ${n.toLowerCase()}: ${esc(m.cant)}`;
+  return `<div class="ev ${m.tipo === 'cambio' ? 'warn' : 'ok'}"><b>${tt}</b><span class="small muted">${fd(m.at)} · ${esc(who(m.by))}${m.motivo ? ' · ' + esc(m.motivo) : ''}${m.nota ? ' · ' + esc(m.nota) : ''}</span></div>`;
+}
+function startCons(e){ F = {kind:'cons', eq:e.id, fecha:todayYmd(), item:null, motivo:null, otro:'', nota:'', busy:false}; V.screen = 'cons'; V.msg = null; render(true); window.scrollTo({top:0}); }
+function renderConsForm(){
+  const e = eqById(F.eq); const ok = consOk();
+  return `<button class="link" data-act="cancel-form">‹ Volver sin guardar</button>
+  <div><h1>Cambio de consumible · ${esc(e.name)}</h1><p class="muted">${esc(who(me))}</p></div>${fechaField()}
+  <div class="field"><label>1. ¿Qué se cambió?</label><div class="choice">${stockList().map(st => { const s = stockState(st); return `<button type="button" data-act="c-item" data-v="${st.id}" aria-pressed="${F.item === st.id}">${esc(st.nombre)}<br><span class="small">${s.q === null ? 'stock sin cargar' : 'quedan ' + s.q}</span></button>`; }).join('')}</div></div>
+  <div class="field"><label>2. ¿Por qué?</label><div class="choice">${MOTIVOS_C.map(m => `<button type="button" data-act="c-mot" data-v="${esc(m)}" aria-pressed="${F.motivo === m}">${esc(m)}</button>`).join('')}</div>${F.motivo === 'Otro' ? `<input id="k-otro" type="text" value="${esc(F.otro)}" placeholder="Contá el motivo">` : ''}</div>
+  <div class="field"><label for="k-cnota">Observaciones (opcional)</label><textarea id="k-cnota" placeholder="Ej.: se rompió al chocar con una chapa levantada">${esc(F.nota)}</textarea></div>
+  <button class="btn big primary" id="b-send" data-act="send-cons" ${ok && !F.busy ? '' : 'disabled'}>${F.busy ? 'Guardando…' : !fechaOk() ? 'Revisá la fecha' : !F.item ? 'Elegí qué se cambió' : !F.motivo ? 'Elegí el motivo' : F.motivo === 'Otro' && !F.otro.trim() ? 'Contá el motivo' : 'Guardar cambio (descuenta 1)'}</button><div class="hint" id="h-err" role="alert"></div>`;
+}
+const consOk = () => fechaOk() && F.item && F.motivo && (F.motivo !== 'Otro' || F.otro.trim());
+async function sendCons(){
+  const e = eqById(F.eq); if (!consOk()) return; F.busy = true; render(true);
+  try {
+    const rec = {at: atFrom(F.fecha), cargado: new Date().toISOString(), by: me, item: F.item, tipo: 'cambio', cant: 1, equipo: e.id, motivo: F.motivo === 'Otro' ? 'Otro: ' + F.otro.trim() : F.motivo, nota: F.nota.trim()};
+    await db.collection('movimientos').add(rec);
+    const st = stockList().find(x => x.id === rec.item), s = stockState(st);
+    F = null; openEq(e.id);
+    flash(`Cambio de ${st.nombre.toLowerCase()} registrado.` + (s.q === null ? '' : s.q <= 0 ? ' NO QUEDA STOCK: avisá al supervisor.' : ` Quedan ${s.q}.` + (s.cls === 'bad' ? ' Stock bajo: se avisó al supervisor.' : '')), s.cls === 'bad' ? 'bad' : 'ok');
+  } catch(err){ F.busy = false; render(true); const el = document.getElementById('h-err'); if (el){ el.className = 'hint bad'; el.textContent = writeErr(err); } }
+}
+async function stockSave(){
+  const t = V.tf, val = id => document.getElementById(id) ? document.getElementById(id).value : '';
+  try {
+    if (t.t === 'min'){
+      for (const st of stockList()){ const v = Number(val('k-min-' + st.id)); if (!isFinite(v) || v < 0){ t.err = 'Revisá los mínimos.'; render(true); return; } if (v !== Number(st.minimo)) await db.doc('stock/' + st.id).update({nombre: st.nombre, minimo: v}); }
+      V.tf = null; flash('Mínimos guardados.'); return; }
+    const item = val('k-item'), cant = Number(val('k-cant')), nota = val('k-nota').trim().slice(0, 200);
+    if (!(cant >= 0) || val('k-cant') === '' || (t.t === 'compra' && cant <= 0)){ t.err = 'Poné la cantidad.'; render(true); return; }
+    if (t.t === 'ajuste' && !nota){ t.err = 'Contá el motivo del ajuste (ej.: conteo inicial).'; render(true); return; }
+    await db.collection('movimientos').add({at: new Date().toISOString(), cargado: new Date().toISOString(), by: me, item, tipo: t.t, cant, equipo: '', motivo: '', nota});
+    V.tf = null; flash(t.t === 'compra' ? 'Compra cargada.' : 'Stock ajustado.');
+  } catch(err){ t.err = writeErr(err); render(true); }
+}
 function events(eqId){
   const ev = [];
   for (const r of S.reg) if (!eqId || r.equipo === eqId) ev.push({at:r.at, kind:r.tipo, r});
   for (const c of S.cor) if (!eqId || c.equipo === eqId){ ev.push({at:c.at, kind:'cor', r:c}); if (S.cie[c.id]) ev.push({at:S.cie[c.id].at, kind:'cierre', r:c}); }
   for (const s of S.serv) if (!eqId || s.equipo === eqId) ev.push({at:s.at, kind:'serv', r:s});
+  for (const m of (S.mov || [])) if (m.tipo === 'cambio' && (!eqId || m.equipo === eqId)) ev.push({at:m.at, kind:'mov', r:m});
   return ev.sort((a,b) => a.at < b.at ? 1 : -1);
 }
 function delCtrl(col, id){
@@ -478,7 +595,7 @@ function fechaCtrl(col, r){
 function evHtml(x){
   let h = evHtml0(x);
   if (isSup() && (x.kind === 'preventivo' || x.kind === 'checklist' || (x.kind === 'cor' && x.r.origen === 'reporte'))) h = h.replace(/<\/div>$/, fechaCtrl(x.kind === 'cor' ? 'correctivos' : 'registros', x.r) + '</div>');
-  if (isSup() && x.kind !== 'cierre') h = h.replace(/<\/div>$/, delCtrl(x.kind === 'cor' ? 'correctivos' : x.kind === 'serv' ? 'servicios' : 'registros', x.r.id) + '</div>');
+  if (isSup() && x.kind !== 'cierre') h = h.replace(/<\/div>$/, delCtrl(x.kind === 'cor' ? 'correctivos' : x.kind === 'serv' ? 'servicios' : x.kind === 'mov' ? 'movimientos' : 'registros', x.r.id) + '</div>');
   return h;
 }
 function planFromServices(q){ return S.serv.filter(v => v.equipo === q.equipo && (v.plan === q.id || (Array.isArray(v.trabajos) && PLAN_LINK.some(([k, ts]) => q.t.toLowerCase().includes(k) && v.trabajos.some(t => ts.includes(t.t)))))).sort((a,b) => (a.fecha || a.at) < (b.fecha || b.at) ? 1 : -1)[0] || null; }
@@ -486,6 +603,7 @@ async function borrarReg(col, id, pin){
   const sv = col === 'servicios' ? S.serv.find(x => x.id === id) : null;
   await call({action:'delete', col, id, pin});
   if (col === 'registros'){ const cids = S.cor.filter(c => c.registro === id).map(c => c.id); S.reg = S.reg.filter(r => r.id !== id); S.cor = S.cor.filter(c => c.registro !== id); cids.forEach(c => delete S.cie[c]); S.fotos = S.fotos.filter(f => f.registro !== id && !cids.includes(f.correctivo)); return 'Registro borrado, con sus correctivos y fotos.'; }
+  if (col === 'movimientos'){ S.mov = S.mov.filter(m => m.id !== id); return 'Movimiento borrado. El stock se recalculó.'; }
   if (col === 'correctivos'){ S.cor = S.cor.filter(c => c.id !== id); delete S.cie[id]; S.fotos = S.fotos.filter(f => f.correctivo !== id); return 'Correctivo borrado.'; }
   S.serv = S.serv.filter(x => x.id !== id); S.fotos = S.fotos.filter(f => f.servicio !== id);
   const fixed = [];
@@ -497,6 +615,7 @@ async function borrarReg(col, id, pin){
   return 'Service borrado' + (fixed.length ? '. Se corrigió el contador de: ' + fixed.join(', ') : '') + '.';
 }
 function evHtml0(x){
+  if (x.kind === 'mov') return movHtml(x.r);
   const r = x.r, e = eqById(r.equipo), en = e ? e.name : r.equipo;
   if (x.kind === 'preventivo') return `<div class="ev ${r.desvios ? 'warn' : 'ok'}"><b>Preventivo ${esc((r.frecuencia||'').toLowerCase())} · ${esc(en)}</b><span class="small muted">${fdt(r.at)} · ${esc(who(r.by))} · ${r.desvios ? r.desvios + ' desvío(s)' : 'todo bien'}</span> <button class="link small" data-act="pdf-reg" data-id="${esc(r.id)}">PDF</button>${galHtml(S.fotos.filter(f => f.registro === r.id))}</div>`;
   if (x.kind === 'checklist') return `<div class="ev ${r.graves ? 'bad' : r.desvios ? 'warn' : 'ok'}"><b>Check-list ${r.motivo === 'viaje' ? 'de viaje' + (r.destino ? ' a ' + esc(r.destino) : '') : 'del lunes'} · ${esc(en)}</b><span class="small muted">${fdt(r.at)} · ${esc(who(r.by))}${r.lectura ? ' · ' + fmt(r.lectura) + (e && e.medidor === 'h' ? ' h' : ' km') : ''} · ${r.desvios ? r.desvios + ' desvío(s)' : 'todo bien'}</span> <button class="link small" data-act="pdf-reg" data-id="${esc(r.id)}">PDF</button>${galHtml(S.fotos.filter(f => f.registro === r.id))}</div>`;
@@ -537,6 +656,7 @@ function renderTablero(){
     <div class="kpi"><b>${S.reg.filter(r => eqIn(eqById(r.equipo)) && r.at >= ms.toISOString() && r.at < addMonths(ms,1).toISOString()).length}</b><span>Registros cargados en el mes</span></div></div>`;
   const pp = periodProgress(new Date(Math.min(Date.now(), addMonths(ms, 1).getTime() - 1)));
   if (V.emp !== 'COMUN') h += perCard(pp);
+  if (!V.emp || V.emp === 'FATZE') h += stockCard();
   if (V.emp !== 'COMUN') h += `<h2>Preventivos mensuales</h2>`;
   if (V.emp !== 'COMUN') h += mp.rows.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Equipo</th><th>Frecuencia</th><th>Estado</th><th></th></tr></thead><tbody>${mp.rows.sort((a,b) => (!!a.done - !!b.done) || (b.over - a.over)).map(r => `<tr><td><button class="link" data-act="open" data-id="${esc(r.e.id)}">${esc(r.e.name)}</button><br>${empBadge(r.e)}</td><td>${esc(r.f)}</td><td>${r.done ? `<span class="chip ok">Hecho ${fd(r.done.at).slice(0,5)}</span><br><span class="small muted">${esc(who(r.done.by))}</span>` : `<span class="chip ${r.over ? 'bad' : 'warn'}">${r.over ? 'Vencido' : 'Pendiente'}</span>`}</td><td>${r.done ? `<button class="link small" data-act="pdf-reg" data-id="${esc(r.done.id)}">PDF</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">No hay preventivos programados este mes.</div>`;
   if (V.emp === 'COMUN') h += `<h2>Check-lists de esta semana · vehículos comunes</h2><div class="scroll"><table class="tbl"><thead><tr><th>Unidad</th><th>Lunes</th><th>Viajes</th></tr></thead><tbody>${wk.rows.map(r => `<tr><td><button class="link" data-act="open" data-id="${esc(r.e.id)}">${esc(r.e.name)}</button></td><td>${r.done ? `<span class="chip ${r.done.graves ? 'bad' : r.done.desvios ? 'warn' : 'ok'}">Hecho ${fd(r.done.at).slice(0,5)}</span><br><span class="small muted">${esc(who(r.done.by))}</span>` : '<span class="chip warn">Pendiente</span>'}</td><td class="mono">${r.trips}</td></tr>`).join('')}</tbody></table></div>`;
@@ -792,7 +912,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 4 dic · anual</p>
+  <p class="hint">Versión de la app: 4 dic · consumibles</p>
   <section class="card"><h3>Supervisor o coordinador</h3>
    ${canEdit ? `<p>En este celular estás como supervisor.</p><div class="actions"><button class="btn sm" data-act="toggle-view">${V.asOp ? 'Volver a la vista de supervisor' : 'Ver la app como operador'}</button><button class="btn sm danger" data-act="sup-out">Salir del perfil supervisor</button></div>`
      : `<p class="small muted">Con la clave de supervisor tenés acceso completo: tablero, cierre de correctivos, equipos, QR y services.</p><div class="field"><label for="p-pin">Clave</label><input id="p-pin" type="password" inputmode="numeric" autocomplete="off"></div><div class="hint" id="p-err"></div><button class="btn sm" data-act="sup-in">Entrar como supervisor</button>`}</section>
@@ -1096,6 +1216,12 @@ document.addEventListener('click', ev => {
   if (a === 'start-check'){ startForm(eqById(id), 'checklist'); return; }
   if (a === 'start-prev'){ startForm(eqById(id), 'prev'); return; }
   if (a === 'start-cor'){ startCor(eqById(id)); return; }
+  if (a === 'start-cons'){ startCons(eqById(id)); return; }
+  if (a === 'c-item' && F){ F.item = b.dataset.v; render(true); return; }
+  if (a === 'c-mot' && F){ F.motivo = b.dataset.v; render(true); if (F.motivo === 'Otro'){ const o = document.getElementById('k-otro'); if (o) o.focus(); } return; }
+  if (a === 'send-cons'){ sendCons(); return; }
+  if (a === 'stock-f'){ V.tf = {t: b.dataset.k, item: 'capacitivo'}; render(true); return; }
+  if (a === 'stock-ok'){ stockSave(); return; }
   if (a === 'cancel-form'){ const e = F && F.eq; F = null; if (e) openEq(e); else goHome(); return; }
   if (a === 'pick-f'){ F.f = b.dataset.v; F.fPicked = true; F.ans = {}; F.val = {}; render(true); return; }
   if (a === 'motivo'){ F.motivo = b.dataset.v; render(true); return; }
@@ -1201,6 +1327,7 @@ document.addEventListener('input', ev => {
   if (t.id === 'f-fecha' && F){ F.fecha = t.value; if (F.kind === 'prev' && !F.fPicked){ const e = eqById(F.eq), fs = freqs(e), ms = monthStart(new Date((F.fecha || todayYmd()) + 'T12:00:00')); const pend = fs.find(x => { const q = prevIn(e, x, ms); return q.scheduled && !q.done; }); if (pend) F.f = pend; } const y = window.scrollY; render(true); window.scrollTo({top:y}); return; }
   if (t.id === 'f-hist'){ V.hist = t.value; render(true); return; }
   if (!F) return;
+  if (t.id === 'k-otro' || t.id === 'k-cnota'){ F[t.id === 'k-otro' ? 'otro' : 'nota'] = t.value; const btn = document.getElementById('b-send'); if (btn && t.id === 'k-otro'){ btn.disabled = !consOk(); btn.textContent = consOk() ? 'Guardar cambio (descuenta 1)' : 'Contá el motivo'; } return; }
   if (t.dataset.num){ F.val[t.dataset.num] = t.value; const it = formItems().find(i => i.k === t.dataset.num); const st = numState(it, t.value); const q = t.closest('.q'); q.classList.toggle('m', st === 'M'); updateForm(); return; }
   const map = {'f-lect':'lectura','f-origen':'origen','f-dotro':'destinoOtro','f-obs':'obs','c-desc':'desc','c-trab':'trabajo','c-rpu':'repuestos','c-hs':'horas'};
   if (map[t.id]){ F[map[t.id]] = t.value; if (V.screen === 'form') updateForm(); else updateCor(); }
@@ -1214,14 +1341,14 @@ route();
 const API = (() => { const u = ((window.APP_CONFIG || {}).API_URL || '').trim(); return /^https?:\/\//.test(u) ? u : ''; })();
 const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
 let outbox = LS.get('outbox', []);
-const OPEN = ['registros', 'correctivos'];
+const OPEN = ['registros', 'correctivos', 'movimientos'];
 S.eqAll = [];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 const visibleEq = () => S.eqAll.filter(e => e.activo !== false).sort((a,b) => (a.orden||0) - (b.orden||0));
 function applyLocal(col, id, data, merge){
   if (col === 'cierres'){ S.cie[id] = {id, ...data}; return; }
   if (col === 'config'){ S.cfg = {...S.cfg, ...data}; return; }
-  const k = {registros:'reg', correctivos:'cor', servicios:'serv', equipos:'eqAll', plan:'plan'}[col]; if (!k) return;
+  const k = {registros:'reg', correctivos:'cor', servicios:'serv', equipos:'eqAll', plan:'plan', movimientos:'mov', stock:'stock'}[col]; if (!k) return;
   const arr = S[k], i = arr.findIndex(x => x.id === id);
   if (i >= 0) arr[i] = merge ? {...arr[i], ...data} : {id, ...data}; else arr.push({id, ...data});
   if (col === 'equipos') S.eq = visibleEq();
@@ -1229,7 +1356,7 @@ function applyLocal(col, id, data, merge){
 function applyData(d){
   S.eqAll = d.equipos || []; S.eq = visibleEq(); S.plan = d.plan || []; S.reg = d.registros || []; S.cor = d.correctivos || [];
   S.cie = {}; (d.cierres || []).forEach(x => S.cie[x.id] = x); S.serv = d.servicios || []; S.cfg = d.config || {};
-  S.fotos = d.fotos || [];
+  S.fotos = d.fotos || []; S.stock = d.stock || []; S.mov = d.movimientos || [];
   for (const o of outbox){ if (o.action === 'add') applyLocal(o.col, o.id, o.data); else if (o.action === 'foto') S.fotos.push({id:o.id, ...o.meta, local:'data:image/jpeg;base64,' + o.data}); }
 }
 function saveOutbox(){ try { localStorage.setItem('outbox', JSON.stringify(outbox)); S.noStore = false; } catch(e){ S.noStore = true; } }
@@ -1245,13 +1372,13 @@ async function call(body){
 }
 async function flush(){
   if (flush.busy || !outbox.length || !API) return; flush.busy = true;
-  try { while (outbox.length){ await call(outbox[0]); outbox.shift(); saveOutbox(); } } catch(e){}
+  try { while (outbox.length){ try { await call(outbox[0]); } catch(e){ if (e.code === 'invalid_argument' || ['coleccion','formato','accion'].includes(e.message)){ S.dropped = (S.dropped || 0) + 1; } else throw e; } outbox.shift(); saveOutbox(); } } catch(e){}
   flush.busy = false; render();
 }
 const db = {
   collection: col => ({ add: async data => {
     const id = uid();
-    if (OPEN.includes(col)){ applyLocal(col, id, data); outbox.push({action:'add', col, id, data}); saveOutbox(); flush(); }
+    if (OPEN.includes(col) && !(col === 'movimientos' && data.tipo !== 'cambio')){ applyLocal(col, id, data); outbox.push({action:'add', col, id, data, pin:supPin || undefined}); saveOutbox(); flush(); }
     else { await call({action:'add', col, id, data, pin:supPin}); applyLocal(col, id, data); }
     render(); return {id};
   } }),
