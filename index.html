@@ -285,11 +285,11 @@ function eqState(e){
   let head = 'En condiciones';
   if (fuera) head = 'NO USAR: tiene un ítem en Mal o una falla grave sin reparar';
   else if (svcBad) head = 'NO USAR: service de seguridad vencido';
-  else if (over) head = 'Preventivo vencido';
+  else if (over) head = 'Preventivo ' + prevs.filter(p => p.over).map(p => p.f.toLowerCase()).join(' y ') + ' vencido';
   else if (checkDue) head = 'Falta el check-list de esta semana';
   else if (oc.length) head = 'Usar con precaución: ' + oc.length + ' desvío(s) pendiente(s)';
   else if (svc.length) head = svcText(svc[0], e);
-  else if (prevs.some(p => p.scheduled && !p.done)) head = 'Preventivo del mes pendiente';
+  else if (prevs.some(p => p.scheduled && !p.done)){ const pf = prevs.filter(p => p.scheduled && !p.done).map(p => p.f.toLowerCase()); head = (pf.length > 1 ? 'Preventivos ' + pf.slice(0, -1).join(', ') + ' y ' + pf[pf.length-1] + ' pendientes' : 'Preventivo ' + pf[0] + ' pendiente'); }
   return {color, head, oc, prevs, checkDue};
 }
 function planRows(e){
@@ -787,7 +787,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 4 dic · planillas</p>
+  <p class="hint">Versión de la app: 4 dic · frecuencias</p>
   <section class="card"><h3>Supervisor o coordinador</h3>
    ${canEdit ? `<p>En este celular estás como supervisor.</p><div class="actions"><button class="btn sm" data-act="toggle-view">${V.asOp ? 'Volver a la vista de supervisor' : 'Ver la app como operador'}</button><button class="btn sm danger" data-act="sup-out">Salir del perfil supervisor</button></div>`
      : `<p class="small muted">Con la clave de supervisor tenés acceso completo: tablero, cierre de correctivos, equipos, QR y services.</p><div class="field"><label for="p-pin">Clave</label><input id="p-pin" type="password" inputmode="numeric" autocomplete="off"></div><div class="hint" id="p-err"></div><button class="btn sm" data-act="sup-in">Entrar como supervisor</button>`}</section>
@@ -1092,7 +1092,7 @@ document.addEventListener('click', ev => {
   if (a === 'start-prev'){ startForm(eqById(id), 'prev'); return; }
   if (a === 'start-cor'){ startCor(eqById(id)); return; }
   if (a === 'cancel-form'){ const e = F && F.eq; F = null; if (e) openEq(e); else goHome(); return; }
-  if (a === 'pick-f'){ F.f = b.dataset.v; F.ans = {}; F.val = {}; render(true); return; }
+  if (a === 'pick-f'){ F.f = b.dataset.v; F.fPicked = true; F.ans = {}; F.val = {}; render(true); return; }
   if (a === 'motivo'){ F.motivo = b.dataset.v; render(true); return; }
   if (a === 'destino'){ F.destino = b.dataset.v; render(true); return; }
   if (a === 'ans'){ F.ans[b.dataset.k] = b.dataset.v; const q = b.closest('.q'); q.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); const v = b.dataset.v; q.classList.toggle('r', v === 'R'); q.classList.toggle('m', v === 'M' || v === 'X' || v === 'N'); updateForm(); return; }
@@ -1193,7 +1193,7 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (V.tf && V.tf.t === 'svc'){ if (t.dataset && t.dataset.sv){ V.tf.val[t.dataset.sv] = t.value; return; } const mm = {'t-sl':'lect','t-sd':'fecha','t-taller':'taller','t-otros':'otros','t-costo':'costo'}; if (mm[t.id]){ V.tf[mm[t.id]] = t.value; return; } }
   if ((t.id === 'mv-de' || t.id === 'mv-a') && V.tf && V.tf.t === 'mover'){ V.tf[t.id === 'mv-de' ? 'de' : 'a'] = t.value; V.tf.err = ''; render(true); return; }
-  if (t.id === 'f-fecha' && F){ F.fecha = t.value; if (F.kind === 'prev'){ const e = eqById(F.eq), fs = freqs(e), ms = monthStart(new Date((F.fecha || todayYmd()) + 'T12:00:00')); const pend = fs.find(x => { const q = prevIn(e, x, ms); return q.scheduled && !q.done; }); if (pend) F.f = pend; } const y = window.scrollY; render(true); window.scrollTo({top:y}); return; }
+  if (t.id === 'f-fecha' && F){ F.fecha = t.value; if (F.kind === 'prev' && !F.fPicked){ const e = eqById(F.eq), fs = freqs(e), ms = monthStart(new Date((F.fecha || todayYmd()) + 'T12:00:00')); const pend = fs.find(x => { const q = prevIn(e, x, ms); return q.scheduled && !q.done; }); if (pend) F.f = pend; } const y = window.scrollY; render(true); window.scrollTo({top:y}); return; }
   if (t.id === 'f-hist'){ V.hist = t.value; render(true); return; }
   if (!F) return;
   if (t.dataset.num){ F.val[t.dataset.num] = t.value; const it = formItems().find(i => i.k === t.dataset.num); const st = numState(it, t.value); const q = t.closest('.q'); q.classList.toggle('m', st === 'M'); updateForm(); return; }
