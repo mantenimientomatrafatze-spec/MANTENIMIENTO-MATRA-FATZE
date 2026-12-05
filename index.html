@@ -792,7 +792,7 @@ const trabTxt = x => x.t === 'Otro' ? x.det : x.t + (x.det ? ': ' + x.det : '');
 function svcForm(x){
   const tf = V.tf, m = x.e.medidor === 'h' ? 'h' : 'km';
   let h = `<div class="field"><label for="t-sl">Lectura al hacer el service (${m})</label><input id="t-sl" type="number" inputmode="numeric" value="${esc(tf.lect)}">
-    <label for="t-sd">Fecha</label><input id="t-sd" type="date" value="${esc(tf.fecha)}">
+    <label for="t-sd">Fecha</label><input id="t-sd" type="date" max="${todayYmd()}" value="${esc(tf.fecha)}">
     <label for="t-taller">Taller o quién lo hizo</label><input id="t-taller" type="text" value="${esc(tf.taller)}" placeholder="Ej.: taller propio, Concesionario Toyota"></div>
     <div class="field"><label>¿Qué se cambió o se hizo?</label><p class="hint">Marcá cada cosa. Si querés, anotá marca, código o detalle.</p><div class="svc-list">`;
   for (const it of svcItems(x.e)){
@@ -940,7 +940,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 5 dic · vencidos</p>
+  <p class="hint">Versión de la app: 5 dic · revisión</p>
   <section class="card"><h3>Supervisor o coordinador</h3>
    ${canEdit ? `<p>En este celular estás como supervisor.</p><div class="actions"><button class="btn sm" data-act="toggle-view">${V.asOp ? 'Volver a la vista de supervisor' : 'Ver la app como operador'}</button><button class="btn sm danger" data-act="sup-out">Salir del perfil supervisor</button></div>`
      : `<p class="small muted">Con la clave de supervisor tenés acceso completo: tablero, cierre de correctivos, equipos, QR y services.</p><div class="field"><label for="p-pin">Clave</label><input id="p-pin" type="password" inputmode="numeric" autocomplete="off"></div><div class="hint" id="p-err"></div><button class="btn sm" data-act="sup-in">Entrar como supervisor</button>`}</section>
@@ -1323,11 +1323,12 @@ document.addEventListener('click', ev => {
   if (a === 'save-int'){ const n = k => { const v = parseFloat(document.getElementById(k).value); return isFinite(v) && v > 0 ? v : ''; }; const upd = {cada:n('i-cada'), meses:n('i-meses'), aviso:n('i-aviso'), avisado:''}; if (!upd.cada && !upd.meses){ flash('Poné los km/horas o los meses.', 'bad'); return; } db.doc('plan/' + id).update(upd).then(() => { V.tf = null; flash('Intervalo guardado.'); }).catch(err => flash(writeErr(err), 'bad')); return; }
   if (a === 'reg-svc'){ const p = S.plan.find(x => x.id === id), e = eqById(p.equipo), names = svcItems(e).map(i => i.t), sel = {};
     SVC_PRESET.forEach(([re, ts]) => { if (re.test(p.t)) ts.forEach(t => { if (names.includes(t)) sel[t] = true; }); });
-    V.tf = {t:'svc', id, sel, val:{}, otros:'', taller:'', costo:'', lect:String(curReading(e) || ''), fecha:new Date().toISOString().slice(0,10)}; F = {fotos:{}}; render(true); return; }
+    V.tf = {t:'svc', id, sel, val:{}, otros:'', taller:'', costo:'', lect:String(curReading(e) || ''), fecha:todayYmd()}; F = {fotos:{}}; render(true); return; }
   if (a === 'svc-it'){ const t = b.dataset.t; V.tf.sel[t] = !V.tf.sel[t]; render(true); return; }
   if (a === 'pdf-serv'){ withPdf(() => pdfServ(id)); return; }
-  if (a === 'save-svc'){ const p = S.plan.find(x => x.id === id), e = eqById(p.equipo), tf = V.tf, er = document.getElementById('t-se'), l = Number(tf.lect), d = tf.fecha || new Date().toISOString().slice(0,10);
+  if (a === 'save-svc'){ const p = S.plan.find(x => x.id === id), e = eqById(p.equipo), tf = V.tf, er = document.getElementById('t-se'), l = Number(tf.lect), d = tf.fecha || todayYmd();
     er.className = 'hint bad';
+    if (d > todayYmd()){ er.textContent = 'La fecha del service no puede ser futura.'; return; }
     if (!isFinite(l) || l <= 0){ er.textContent = 'Escribí la lectura del día del service.'; return; }
     const trab = svcTrabajos(e, tf);
     if (!trab.length){ er.textContent = 'Marcá al menos una cosa que se cambió o se hizo.'; return; }
