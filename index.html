@@ -244,6 +244,7 @@ function weeklyUse(e){
 function corStatus(c){ if (S.cie[c.id]) return 'cerrado'; return c.reparado ? 'validar' : 'abierto'; }
 const openCors = e => S.cor.filter(c => (!e || c.equipo === e.id) && corStatus(c) !== 'cerrado');
 /* preventivo de una frecuencia en un mes: programado, hecho, vence */
+function appStart(){ let m = null; for (const r of S.reg) if (r.tipo === 'preventivo' && (!m || r.at < m)) m = r.at; return m ? new Date(m) : null; }
 function firstPrev(e){ let m = null; for (const r of S.reg) if (r.tipo === 'preventivo' && r.equipo === e.id && (!m || r.at < m)) m = r.at; return m; }
 function prevIn(e, f, ms){
   const me_ = addMonths(ms, 1), a = ms.toISOString(), b = me_.toISOString();
@@ -256,8 +257,10 @@ function prevIn(e, f, ms){
   const due = last ? addMonths(new Date(last), FM[f]) : base ? addMonths(new Date(base), FM[f]) : ms;
   const scheduled = inM.length > 0 || due < me_;
   const doneR = inM.length ? inM[inM.length-1] : null;
-  const over = !doneR && scheduled && !!last && due < today0() && ms <= today0();
-  return {f, scheduled, done:doneR, due, last, over};
+  // Vence si termina el período (mes, trimestre, año) en que tocaba sin hacerse. Si nunca se hizo, cuenta desde que se empezó a usar la app.
+  const st = appStart(), lim = (last || base) ? periodOf(f, due)[1] : st ? periodOf(f, st)[1] : me_;
+  const over = !doneR && scheduled && lim < today0() && ms <= today0();
+  return {f, scheduled, done:doneR, due, lim, last, over};
 }
 function monthProgress(ms, emp){
   const rows = [];
@@ -335,7 +338,7 @@ function opTasks(){
   const t = []; const ms = monthStart(new Date());
   for (const e of S.eq.filter(inEmp)){
     if (isVeh(e)){ const w = weekChecks(); if (!w.rows.find(r => r.e.id === e.id).done) t.push({e, kind:'check', over: new Date().getDay() !== 1, label:'Check-list del lunes', sub:'Semana del ' + fd(w.w0.toISOString())}); }
-    else for (const f of freqs(e)){ const p = prevIn(e, f, ms); if (p.scheduled && !p.done) t.push({e, kind:'prev', f, over:p.over, label:'Preventivo ' + f.toLowerCase(), sub: p.over ? 'Vencido desde el ' + fd(p.due.toISOString()) : 'Hacerlo en ' + MES[ms.getMonth()] + (p.last ? ' · último: ' + fd(p.last) : ' · nunca se cargó')}); }
+    else for (const f of freqs(e)){ const p = prevIn(e, f, ms); if (p.scheduled && !p.done) t.push({e, kind:'prev', f, over:p.over, label:'Preventivo ' + f.toLowerCase(), sub: p.over ? 'Vencido desde el ' + fd(p.lim.toISOString()) : 'Hacerlo en ' + MES[ms.getMonth()] + (p.last ? ' · último: ' + fd(p.last) : ' · nunca se cargó')}); }
   }
   return t.sort((a,b) => (b.over - a.over) || a.e.name.localeCompare(b.e.name));
 }
@@ -937,7 +940,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 4 dic · resumen</p>
+  <p class="hint">Versión de la app: 5 dic · vencidos</p>
   <section class="card"><h3>Supervisor o coordinador</h3>
    ${canEdit ? `<p>En este celular estás como supervisor.</p><div class="actions"><button class="btn sm" data-act="toggle-view">${V.asOp ? 'Volver a la vista de supervisor' : 'Ver la app como operador'}</button><button class="btn sm danger" data-act="sup-out">Salir del perfil supervisor</button></div>`
      : `<p class="small muted">Con la clave de supervisor tenés acceso completo: tablero, cierre de correctivos, equipos, QR y services.</p><div class="field"><label for="p-pin">Clave</label><input id="p-pin" type="password" inputmode="numeric" autocomplete="off"></div><div class="hint" id="p-err"></div><button class="btn sm" data-act="sup-in">Entrar como supervisor</button>`}</section>
