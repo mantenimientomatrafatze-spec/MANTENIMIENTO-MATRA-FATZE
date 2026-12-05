@@ -218,10 +218,12 @@ const today0 = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
 const S = {eq:[], plan:[], reg:[], cor:[], cie:{}, serv:[], cfg:{}, fotos:[], stock:[], mov:[], loaded:false, stale:false};
 const V = {emp:'',tab:'home', screen:'home', eq:null, asOp:false, month:monthStart(new Date()), msg:null, hist:'', tf:null, done:null};
 let F = null;
-let me = null, canEdit = false, canWrite = true, supPin = '', deferredPrompt = null;
+let me = null, canEdit = false, canWrite = true, supPin = '', opPin = '', deferredPrompt = null;
 const names = {};
 let pending = false;
 const isSup = () => canEdit && !V.asOp;
+/* Operador de mantenimiento (o supervisor). Sin clave = conductor: solo vehículos. */
+const isOp = () => canEdit || (typeof opPin === 'undefined' ? true : !!opPin) || S.rolesOn === false; // con el Code viejo (sin perfiles) todos siguen como operador
 const readOnly = () => canWrite === false && !canEdit;
 
 /* ---------- Cálculos ---------- */
@@ -232,7 +234,7 @@ const empOf = e => isVeh(e) ? 'COMUN' : (e.empresa || 'COMUN');
 const EMPL = {FATZE:'FATZE', MATRA:'MATRA', COMUN:'VEHÍCULO'};
 const empBadge = e => `<span class="emp ${empOf(e)}" title="${empOf(e) === 'COMUN' ? 'Vehículo (lo usan FATZE y MATRA)' : esc(empOf(e))}">${EMPL[empOf(e)]}</span>`;
 const inEmp = e => !V.emp || empOf(e) === V.emp;
-function empFilter(){ return `<div class="empf" role="group" aria-label="Empresa">${[['','Todas'],['FATZE','FATZE'],['MATRA','MATRA'],['COMUN','Vehículos']].map(([k,t]) => `<button type="button" data-act="emp" data-v="${k}" aria-pressed="${V.emp === k}">${t}</button>`).join('')}</div>`; }
+function empFilter(){ if (!isOp()) return ''; return `<div class="empf" role="group" aria-label="Empresa">${[['','Todas'],['FATZE','FATZE'],['MATRA','MATRA'],['COMUN','Vehículos']].map(([k,t]) => `<button type="button" data-act="emp" data-v="${k}" aria-pressed="${V.emp === k}">${t}</button>`).join('')}</div>`; }
 function freqs(e){ if (isVeh(e)) return []; return [...new Set(items(e).map(i => i.f))].filter(f => FM[f]).sort((a,b) => FM[a]-FM[b]); }
 function curReading(e){ let r = e.base || 0; for (const g of S.reg) if (g.equipo === e.id && g.lectura > r) r = g.lectura; for (const s of S.serv) if (s.equipo === e.id && s.lectura > r) r = s.lectura; return r || null; }
 function weeklyUse(e){
@@ -363,7 +365,7 @@ function render(force){
   $role.className = 'role' + (isSup() ? ' sup' : '');
   const tabs = isSup()
     ? [['home','Resumen'],['eqs','Equipos y QR'],['cor','Correctivos', openCors().length],['hist','Historial'],['svc','Services km']]
-    : [['home','Inicio'],['eqs','Equipos'],['hist','Historial']];
+    : [['home','Inicio'],['eqs', isOp() ? 'Equipos' : 'Vehículos'],['hist','Historial']];
   if (S.eq.some(isLaser)){ const low = stockList().filter(st => stockState(st).cls === 'bad').length; tabs.push(['stock','Consumibles', low || 0]); }
   if (!tabs.find(t => t[0] === V.tab)) V.tab = 'home';
   $tabs.innerHTML = tabs.map(([k,t,n]) => `<button type="button" data-act="tab" data-k="${k}" aria-pressed="${V.tab === k && V.screen === 'home'}">${t}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
@@ -372,6 +374,7 @@ function render(force){
   if (S.err === 'config') h += `<div class="banner bad">La app todavía no está conectada a la planilla de Google: falta pegar la dirección en config.js (paso 2 de la guía).</div>`;
   else if (S.err) h += `<div class="banner">Sin conexión con el servidor. Ves los últimos datos guardados en este celular.</div>`;
   if (outbox.length) h += `<div class="banner">${outbox.length} registro(s) o foto(s) guardados en el celular: se envían solos cuando vuelva la señal.</div>`;
+  if (S.dropped) h += `<div class="banner bad">⚠ ${S.dropped} carga(s) guardadas en el celular no se aceptaron por falta de permiso (perfil conductor). Avisá al supervisor.</div>`;
   if (S.noStore) h += `<div class="banner bad">El celular no tiene lugar para guardar las fotos sin señal: no cierres la app hasta que se envíen.</div>`;
   if (S.stale) h += `<div class="banner">Los datos todavía no llegaron o pueden estar desactualizados.</div>`;
   if (V.msg) h += `<div class="banner ${V.msg.k||'ok'}" role="status">${esc(V.msg.t)}</div>`;
@@ -399,10 +402,10 @@ function progCard(title, p, sub){
 function renderInicio(){
   if (!S.loaded) return `<p class="muted">Cargando…</p>`;
   const ms = monthStart(new Date()), mp = monthProgress(ms), wk = weekChecks();
-  let h = `<div><h1>Hola${me ? ', ' + esc(me.split(' ')[0]) : ''}</h1><p class="muted">Escaneá el QR del equipo con la cámara del celular, o elegilo de la lista.</p></div>` + empFilter();
-  if (V.emp !== 'COMUN') h += progCard('Preventivos mensuales de ' + MES[ms.getMonth()] + (V.emp ? ' · ' + V.emp : ''), mp, `${mp.done} de ${mp.total} hechos` + (mp.finished ? ` · terminados el ${fd(mp.finished)}` : ''));
-  if (V.emp !== 'COMUN') h += perCard(periodProgress(new Date()));
-  if (!V.emp || V.emp === 'FATZE') h += stockCard();
+  let h = `<div><h1>Hola${me ? ', ' + esc(me.split(' ')[0]) : ''}</h1><p class="muted">${isOp() ? 'Escaneá el QR del equipo con la cámara del celular, o elegilo de la lista.' : 'Escaneá el QR del vehículo con la cámara del celular, o elegilo de la lista, para hacer el check-list o reportar una falla.'}</p></div>` + empFilter();
+  if (isOp() && V.emp !== 'COMUN') h += progCard('Preventivos mensuales de ' + MES[ms.getMonth()] + (V.emp ? ' · ' + V.emp : ''), mp, `${mp.done} de ${mp.total} hechos` + (mp.finished ? ` · terminados el ${fd(mp.finished)}` : ''));
+  if (isOp() && V.emp !== 'COMUN') h += perCard(periodProgress(new Date()));
+  if (isOp() && (!V.emp || V.emp === 'FATZE')) h += stockCard();
   if (!V.emp || V.emp === 'COMUN') h += progCard('Check-lists de esta semana · vehículos', wk, `${wk.done} de ${wk.total} vehículos y autoelevadores · semana del ${fd(wk.w0.toISOString())}`);
   const t = opTasks();
   h += `<h2>Mis pendientes (${t.length})</h2>`;
@@ -425,7 +428,10 @@ function renderEquipos(){
     h += `<section class="card"><h3>Teléfono de guardia</h3><p class="small muted">Aparece cuando alguien carga un correctivo grave.</p>
       ${V.tf && V.tf.t === 'phone' ? `<input id="t-phone" type="tel" value="${esc(S.cfg.telefono||'')}" placeholder="+54 299 555-5555"><div class="actions"><button class="btn sm primary" data-act="save-phone">Guardar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div>`
       : `<p class="phone">${esc(S.cfg.telefono || 'Sin cargar')}</p><button class="btn sm" data-act="edit-phone">Cambiar</button>`}</section>`;
-  } else h += `<div><h1>Equipos</h1><p class="muted">Tocá un equipo para cargar su preventivo, check-list o correctivo.</p></div>`;
+    h += `<section class="card"><h3>Clave del operador de mantenimiento</h3><p class="small muted">Con esta clave el operador carga preventivos, correctivos y consumibles de todos los equipos. Sin clave, la app queda como <b>conductor</b>: solo vehículos.</p>
+      ${V.tf && V.tf.t === 'oppin' ? `<input id="t-oppin" type="text" autocomplete="off" placeholder="Nueva clave (4 o más caracteres)"><div class="hint" id="t-operr"></div><div class="actions"><button class="btn sm primary" data-act="save-oppin">Guardar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div>`
+      : S.rolesOn === false ? `<p class="small"><b class="kv-bad">⚠ Falta actualizar el Code de Google</b> para activar los perfiles. Mientras tanto, todos siguen cargando como hasta hoy.</p>` : `<p>${S.cfg.opSet ? '✔ Clave definida' : '<b class="kv-bad">⚠ Sin definir: el operador todavía no puede entrar</b>'}</p><button class="btn sm" data-act="edit-oppin">${S.cfg.opSet ? 'Cambiar clave' : 'Definir clave'}</button>`}</section>`;
+  } else h += isOp() ? `<div><h1>Equipos</h1><p class="muted">Tocá un equipo para cargar su preventivo, check-list o correctivo.</p></div>` : `<div><h1>Vehículos</h1><p class="muted">Tocá el vehículo para hacer el check-list o reportar una falla.</p></div>`;
   h += empFilter();
   if (isSup()){
     if (V.tf && V.tf.t === 'add') h += `<section class="card"><h3>Agregar equipo</h3>
@@ -448,7 +454,8 @@ function renderEquipos(){
 }
 function renderEquipo(){
   const e = eqById(V.eq);
-  if (!e) return `<button class="link" data-act="home">‹ Volver</button><div class="empty">No se encontró el equipo "${esc(V.eq)}". Revisá el QR.</div>`;
+  if (!e){ const hid = !isOp() && (S.eqAll || []).some(x => x.id === V.eq && x.activo !== false);
+    return `<button class="link" data-act="home">‹ Volver</button>` + (hid ? `<div class="empty">Este QR es de un equipo de mantenimiento. Lo carga el operador de mantenimiento con su clave (en "Mi perfil"). Con el perfil de conductor solo se cargan vehículos.</div>` : `<div class="empty">No se encontró el equipo "${esc(V.eq)}". Revisá el QR.</div>`); }
   const st = eqState(e), cur = curReading(e), ms = monthStart(new Date());
   let h = `<button class="link" data-act="home">‹ Volver</button>
   <section class="card"><div class="row"><div><h1>${esc(e.name)}</h1><p>${empBadge(e)} <span class="muted">${empOf(e) === 'COMUN' ? 'Vehículo de FATZE y MATRA' : 'Equipo de ' + esc(empOf(e))}</span></p><p class="muted">${esc(isTab(e) ? 'Tablero eléctrico' : FAM[e.familia])}${e.marca ? ' · ' + (isTab(e) ? 'Ubicación: ' : '') + esc(e.marca) : ''}${e.dominio ? ' · ' + esc(e.dominio) : ''}</p></div>
@@ -639,7 +646,7 @@ function evHtml0(x){
   if (x.kind === 'cierre') return `<div class="ev ok"><b>Correctivo cerrado · ${esc(en)}</b><span class="small muted">${fdt(S.cie[r.id].at)} · ${esc(who(S.cie[r.id].by))} · ${esc(S.cie[r.id].trabajo || '')}</span></div>`;
   return `<div class="ev ok"><b>Service: ${esc(r.servicio)} · ${esc(en)}</b><span class="small muted">${fd(r.fecha || r.at)} · ${fmt(r.lectura)}${r.taller ? ' · ' + esc(r.taller) : ''}${r.costo != null ? ' · $ ' + fmt(r.costo) : ''}</span><span class="small">${esc(r.detalle || r.nota || '')}</span> <button class="link small" data-act="pdf-serv" data-id="${esc(r.id)}">PDF</button>${galHtml(S.fotos.filter(f => f.servicio === r.id))}</div>`;
 }
-function timeline(eqId, max){ const ev = events(eqId).filter(x => { const e = eqById(x.r.equipo); return !e || inEmp(e); }); if (!ev.length) return `<div class="empty">Todavía no hay registros. Lo que se cargue queda acá con fecha, hora y quién lo hizo.</div>`; return `<div class="timeline">${ev.slice(0, max || 500).map(evHtml).join('')}</div>`; }
+function timeline(eqId, max){ const ev = events(eqId).filter(x => { const e = eqById(x.r.equipo); return e ? inEmp(e) : isOp(); }); if (!ev.length) return `<div class="empty">Todavía no hay registros. Lo que se cargue queda acá con fecha, hora y quién lo hizo.</div>`; return `<div class="timeline">${ev.slice(0, max || 500).map(evHtml).join('')}</div>`; }
 function corCard(c){
   const e = eqById(c.equipo), st = corStatus(c), cl = S.cie[c.id];
   const closing = V.tf && V.tf.t === 'close' && V.tf.id === c.id;
@@ -940,7 +947,10 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 5 dic · revisión</p>
+  <p class="hint">Versión de la app: 5 dic · perfiles</p>
+  <section class="card"><h3>Operador de mantenimiento</h3>
+   ${isSup() ? '<p class="small muted">Como supervisor ya tenés acceso a todo.</p>' : S.rolesOn === false ? '<p class="small muted">Por ahora todos cargan como operador. Los perfiles (conductor / operador con clave) se activan cuando el supervisor actualice el Code de Google.</p>' : opPin ? `<p>En este celular estás como <b>operador de mantenimiento</b>: cargás preventivos, correctivos y consumibles de todos los equipos.</p><button class="btn sm danger" data-act="op-out">Salir del perfil operador</button>`
+     : `<p class="small">Hoy estás como <b>conductor</b>: ves solo los vehículos y autoelevadores (check-lists y fallas).</p><p class="small muted">El operador de mantenimiento entra con su clave para cargar preventivos de planta, tableros y consumibles.</p><div class="field"><label for="p-op">Clave de operador</label><input id="p-op" type="password" autocomplete="off"></div><div class="hint" id="p-operr"></div><button class="btn sm" data-act="op-in">Entrar como operador</button>`}</section>
   <section class="card"><h3>Supervisor o coordinador</h3>
    ${canEdit ? `<p>En este celular estás como supervisor.</p><div class="actions"><button class="btn sm" data-act="toggle-view">${V.asOp ? 'Volver a la vista de supervisor' : 'Ver la app como operador'}</button><button class="btn sm danger" data-act="sup-out">Salir del perfil supervisor</button></div>`
      : `<p class="small muted">Con la clave de supervisor tenés acceso completo: tablero, cierre de correctivos, equipos, QR y services.</p><div class="field"><label for="p-pin">Clave</label><input id="p-pin" type="password" inputmode="numeric" autocomplete="off"></div><div class="hint" id="p-err"></div><button class="btn sm" data-act="sup-in">Entrar como supervisor</button>`}</section>
@@ -1232,9 +1242,17 @@ document.addEventListener('click', ev => {
     if (n.length < 3){ er.className = 'hint bad'; er.textContent = 'Escribí tu nombre y apellido.'; return; }
     me = n; LS.set('nombre', n); if (V.pendingEq){ const id = V.pendingEq; V.pendingEq = null; openEq(id); } else goHome(); return; }
   if (a === 'sup-in'){ const pin = document.getElementById('p-pin').value.trim(), er = document.getElementById('p-err'); er.className = 'hint'; er.textContent = 'Verificando…';
-    call({action:'checkPin', pin}).then(j => { if (j.sup){ supPin = pin; LS.set('pin', pin); canEdit = true; V.asOp = false; goHome(); flash('Entraste como supervisor.'); seedTableros(); } else { er.className = 'hint bad'; er.textContent = 'Clave incorrecta.'; } })
+    call({action:'checkPin', pin}).then(j => { if (j.sup){ supPin = pin; LS.set('pin', pin); canEdit = true; V.asOp = false; S.eq = visibleEq(); goHome(); flash('Entraste como supervisor.'); seedTableros(); } else { er.className = 'hint bad'; er.textContent = 'Clave incorrecta.'; } })
       .catch(() => { er.className = 'hint bad'; er.textContent = 'Sin conexión: para entrar como supervisor hace falta señal.'; }); return; }
-  if (a === 'sup-out'){ supPin = ''; LS.set('pin', ''); canEdit = false; V.asOp = false; goHome(); return; }
+  if (a === 'sup-out'){ supPin = ''; LS.set('pin', ''); canEdit = false; V.asOp = false; S.eq = visibleEq(); goHome(); return; }
+  if (a === 'op-in'){ const pin = document.getElementById('p-op').value.trim(), er = document.getElementById('p-operr'); er.className = 'hint'; er.textContent = 'Verificando…';
+    call({action:'checkPin', pin}).then(j => { if (j.op && !j.sup){ opPin = pin; LS.set('oppin', pin); S.eq = visibleEq(); goHome(); flash('Entraste como operador de mantenimiento.'); } else if (j.sup){ er.className = 'hint bad'; er.textContent = 'Esa es la clave de supervisor: usala abajo, en "Supervisor o coordinador".'; } else { er.className = 'hint bad'; er.textContent = 'Clave incorrecta.'; } })
+      .catch(() => { er.className = 'hint bad'; er.textContent = 'Sin conexión: para entrar hace falta señal.'; }); return; }
+  if (a === 'op-out'){ opPin = ''; LS.set('oppin', ''); S.eq = visibleEq(); goHome(); flash('Saliste del perfil operador: ahora ves solo vehículos.'); return; }
+  if (a === 'edit-oppin'){ V.tf = {t:'oppin'}; render(true); return; }
+  if (a === 'save-oppin'){ const v = document.getElementById('t-oppin').value.trim(), er = document.getElementById('t-operr');
+    if (v.length < 4){ er.className = 'hint bad'; er.textContent = 'La clave tiene que tener 4 caracteres o más.'; return; }
+    call({action:'set', col:'config', id:'main', data:{pin_op:v}, pin:supPin}).then(() => { S.cfg.opSet = true; V.tf = null; flash('Clave del operador guardada. Pasásela solo al operador de mantenimiento.'); }).catch(err => { er.className = 'hint bad'; er.textContent = writeErr(err); }); return; }
   if (a === 'install'){ if (deferredPrompt){ deferredPrompt.prompt(); deferredPrompt.userChoice.finally(() => { deferredPrompt = null; render(true); }); } return; }
   if (a === 'toggle-view'){ if (canEdit){ V.asOp = !V.asOp; goHome(); } return; }
   if (a === 'tab'){ V.tab = b.dataset.k; goHome(); return; }
@@ -1373,7 +1391,7 @@ let outbox = LS.get('outbox', []);
 const OPEN = ['registros', 'correctivos', 'movimientos'];
 S.eqAll = [];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-const visibleEq = () => S.eqAll.filter(e => e.activo !== false).sort((a,b) => (a.orden||0) - (b.orden||0));
+const visibleEq = () => S.eqAll.filter(e => e.activo !== false && (isOp() || isVeh(e))).sort((a,b) => (a.orden||0) - (b.orden||0));
 function applyLocal(col, id, data, merge){
   if (col === 'cierres'){ S.cie[id] = {id, ...data}; return; }
   if (col === 'config'){ S.cfg = {...S.cfg, ...data}; return; }
@@ -1407,7 +1425,7 @@ async function flush(){
 const db = {
   collection: col => ({ add: async data => {
     const id = uid();
-    if (OPEN.includes(col) && !(col === 'movimientos' && data.tipo !== 'cambio')){ applyLocal(col, id, data); outbox.push({action:'add', col, id, data, pin:supPin || undefined}); saveOutbox(); flush(); }
+    if (OPEN.includes(col) && !(col === 'movimientos' && data.tipo !== 'cambio')){ applyLocal(col, id, data); outbox.push({action:'add', col, id, data, pin:supPin || opPin || undefined}); saveOutbox(); flush(); }
     else { await call({action:'add', col, id, data, pin:supPin}); applyLocal(col, id, data); }
     render(); return {id};
   } }),
@@ -1440,12 +1458,14 @@ async function seedTableros(manual){
 }
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; render(); });
 (function start(){
+  me = LS.get('nombre', null); supPin = LS.get('pin', '') || ''; canEdit = !!supPin; opPin = LS.get('oppin', '') || ''; S.rolesOn = LS.get('roleson', false);
   const cached = LS.get('cache', null); if (cached){ applyData(cached); S.loaded = true; }
-  me = LS.get('nombre', null); supPin = LS.get('pin', '') || ''; canEdit = !!supPin;
   if (!me){ V.pendingEq = V.screen === 'equipo' ? V.eq : null; V.screen = 'perfil'; }
   render(true);
   load().then(flush);
-  if (supPin) call({action:'checkPin', pin:supPin}).then(j => { if (!j.sup){ supPin = ''; LS.set('pin', ''); canEdit = false; render(true); } }).catch(() => {});
+  if (supPin) call({action:'checkPin', pin:supPin}).then(j => { if (!j.sup){ supPin = ''; LS.set('pin', ''); canEdit = false; S.eq = visibleEq(); render(true); } }).catch(() => {});
+  call({action:'checkPin', pin:''}).then(j => { const on = 'op' in j; if (on !== S.rolesOn){ S.rolesOn = on; LS.set('roleson', on); S.eq = visibleEq(); render(true); } }).catch(() => {});
+  if (opPin) call({action:'checkPin', pin:opPin}).then(j => { if (!j.op){ opPin = ''; LS.set('oppin', ''); S.eq = visibleEq(); render(true); } }).catch(() => {});
   setInterval(() => { if (!document.hidden){ flush(); load(); } }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden){ flush(); load(); } });
   window.addEventListener('online', () => { flush(); load(); });
