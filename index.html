@@ -648,7 +648,7 @@ function evHtml0(x){
   if (x.kind === 'checklist') return `<div class="ev ${r.graves ? 'bad' : r.desvios ? 'warn' : 'ok'}"><b>Check-list ${r.motivo === 'viaje' ? 'de viaje' + (r.destino ? ' a ' + esc(r.destino) : '') : 'del lunes'} · ${esc(en)}</b><span class="small muted">${fdt(r.at)} · ${esc(who(r.by))}${r.lectura ? ' · ' + fmt(r.lectura) + (e && e.medidor === 'h' ? ' h' : ' km') : ''} · ${r.desvios ? r.desvios + ' desvío(s)' : 'todo bien'}</span> <button class="link small" data-act="pdf-reg" data-id="${esc(r.id)}">PDF</button>${galHtml(S.fotos.filter(f => f.registro === r.id))}</div>`;
   if (x.kind === 'cor') return `<div class="ev ${r.grav === 'alta' ? 'bad' : 'warn'}"><b>Correctivo ${esc(GRAV[r.grav]||'')} · ${esc(en)}</b><span class="small muted">${fdt(r.at)} · ${esc(who(r.by))} · ${esc(r.desc || r.item || '')}</span> <button class="link small" data-act="pdf-cor" data-id="${esc(r.id)}">PDF</button>${r.origen === 'reporte' ? galHtml(S.fotos.filter(f => f.correctivo === r.id)) : ''}</div>`;
   if (x.kind === 'cierre') return `<div class="ev ok"><b>Correctivo cerrado · ${esc(en)}</b><span class="small muted">${fdt(S.cie[r.id].at)} · ${esc(who(S.cie[r.id].by))} · ${esc(S.cie[r.id].trabajo || '')}</span></div>`;
-  return `<div class="ev ok"><b>Service: ${esc(r.servicio)} · ${esc(en)}</b><span class="small muted">${fd(r.fecha || r.at)} · ${fmt(r.lectura)}${r.taller ? ' · ' + esc(r.taller) : ''}${r.costo != null ? ' · $ ' + fmt(r.costo) : ''}</span><span class="small">${esc(r.detalle || r.nota || '')}</span> <button class="link small" data-act="pdf-serv" data-id="${esc(r.id)}">PDF</button>${galHtml(S.fotos.filter(f => f.servicio === r.id))}</div>`;
+  return `<div class="ev ok"><b>${r.plan ? 'Service' : 'Trabajo'}: ${esc(r.servicio)} · ${esc(en)}</b><span class="small muted">${fd(r.fecha || r.at)} · ${fmt(r.lectura)}${r.taller ? ' · ' + esc(r.taller) : ''}${r.costo != null ? ' · $ ' + fmt(r.costo) : ''}</span><span class="small">${esc(r.detalle || r.nota || '')}</span> <button class="link small" data-act="pdf-serv" data-id="${esc(r.id)}">PDF</button>${galHtml(S.fotos.filter(f => f.servicio === r.id))}</div>`;
 }
 function timeline(eqId, max){ const ev = events(eqId).filter(x => { const e = eqById(x.r.equipo); return e ? inEmp(e) : isOp(); }); if (!ev.length) return `<div class="empty">Todavía no hay registros. Lo que se cargue queda acá con fecha, hora y quién lo hizo.</div>`; return `<div class="timeline">${ev.slice(0, max || 500).map(evHtml).join('')}</div>`; }
 function corCard(c){
@@ -735,7 +735,11 @@ function renderSvc(){
         ${isSup() && V.tf && V.tf.t === 'int' && V.tf.id === x.p.id ? `<div class="actions" style="align-items:end"><div class="field" style="max-width:140px"><label for="i-cada">Cada (${m})</label><input id="i-cada" type="number" inputmode="numeric" value="${x.p.cada || ''}"></div><div class="field" style="max-width:140px"><label for="i-meses">o cada (meses)</label><input id="i-meses" type="number" inputmode="numeric" value="${x.p.meses || ''}"></div><div class="field" style="max-width:140px"><label for="i-aviso">Avisar antes (${m})</label><input id="i-aviso" type="number" inputmode="numeric" value="${x.p.aviso || ''}"></div></div><div class="actions"><button class="btn sm primary" data-act="save-int" data-id="${esc(x.p.id)}">Guardar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div>` : ''}
         ${(() => { const ls = S.serv.filter(v => v.plan === x.p.id).sort((a,b) => a.at < b.at ? 1 : -1)[0]; return ls ? `<p class="small"><b>Último service:</b> ${fd(ls.fecha || ls.at)} · ${esc(ls.detalle || ls.nota || '')} <button class="link small" data-act="pdf-serv" data-id="${esc(ls.id)}">PDF</button></p>` : ''; })()}
         ${reg ? svcForm(x)
-          : `<button class="btn sm" data-act="reg-svc" data-id="${esc(x.p.id)}">Registrar service hecho</button>`}</article>`; }).join('')}</div>`;
+          : `<button class="btn sm" data-act="reg-svc" data-id="${esc(x.p.id)}">Registrar service hecho</button>`}</article>`; }).join('')}</div>
+    <h2>Otros trabajos</h2><p class="small muted">Para mantenimientos que no son un service programado: cambio de neumáticos, cintas de freno, etc. Quedan en el historial del vehículo.</p>
+    ${(() => { const o = V.tf && V.tf.t === 'svc' && String(V.tf.id).startsWith('otro:') ? eqById(V.tf.id.slice(5)) : null;
+      return o ? `<article class="card"><b>${esc(o.name)} · Otro trabajo</b>${svcForm({e:o, p:{id:'otro:' + o.id, t:'Otro trabajo', equipo:o.id}})}</article>`
+        : `<div class="actions">${S.eq.filter(isVeh).map(e => `<button class="btn sm" data-act="reg-otro" data-id="${esc(e.id)}">${esc(e.name)}</button>`).join('')}</div>`; })()}`;
 }
 
 /* ---------- Formulario: preventivo / check-list ---------- */
@@ -787,19 +791,19 @@ const OIL = (ph) => [{k:'marca', ph:'Marca (ej.: YPF Extravida)'}, {k:'visc', ph
 const SVC_UNIT = {
   hilux: [ /* diésel */
     {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'}, {t:'Filtro de habitáculo'},
-    {t:'Correa de accesorios'}, {t:'Pastillas de freno'}, {t:'Líquido de frenos'}],
+    {t:'Correa de accesorios'}, {t:'Pastillas de freno'}, {t:'Cintas de freno traseras'}, {t:'Líquido de frenos'}, {t:'Neumáticos delanteros'}, {t:'Neumáticos traseros'}],
   strada: [ /* nafta */
     {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'}, {t:'Filtro de habitáculo'},
-    {t:'Bujías'}, {t:'Correa de accesorios'}, {t:'Pastillas de freno'}, {t:'Líquido de frenos'}]
+    {t:'Bujías'}, {t:'Correa de accesorios'}, {t:'Pastillas de freno'}, {t:'Cintas de freno traseras'}, {t:'Líquido de frenos'}, {t:'Neumáticos delanteros'}, {t:'Neumáticos traseros'}]
 };
 const SVC_ITEMS = {
-  liviano: [{t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'}, {t:'Filtro de habitáculo'}, {t:'Pastillas de freno'}, {t:'Líquido de frenos'}],
+  liviano: [{t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'}, {t:'Filtro de habitáculo'}, {t:'Pastillas de freno'}, {t:'Líquido de frenos'}, {t:'Neumáticos delanteros'}, {t:'Neumáticos traseros'}],
   pesado: [
     {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'},
-    {t:'Correas (inspección visual)'}, {t:'Trampa de agua (frenos a aire)'}, {t:'Engrase general'}, {t:'Frenos'}],
+    {t:'Correas (inspección visual)'}, {t:'Trampa de agua (frenos a aire)'}, {t:'Engrase general'}, {t:'Frenos'}, {t:'Neumáticos delanteros'}, {t:'Neumáticos traseros'}],
   autoelevador: [
     {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'},
-    {t:'Aceite hidráulico', f:OIL('Tipo (ej.: ISO 68)')}, {t:'Filtro hidráulico'}, {t:'Correas (inspección visual)'}, {t:'Cadenas, horquillas y mástil'}]
+    {t:'Aceite hidráulico', f:OIL('Tipo (ej.: ISO 68)')}, {t:'Filtro hidráulico'}, {t:'Correas (inspección visual)'}, {t:'Cadenas, horquillas y mástil'}, {t:'Neumáticos delanteros'}, {t:'Neumáticos traseros'}]
 };
 const SVC_PRESET = [[/motor/i, ['Aceite de motor','Filtro de aceite']], [/freno/i, ['Pastillas de freno','Líquido de frenos','Frenos']], [/distribuci/i, ['Correa de distribución']],
   [/hidr/i, ['Aceite hidráulico','Filtro hidráulico']], [/cadena/i, ['Cadenas, horquillas y mástil']], [/engrase/i, ['Engrase general']]];
@@ -828,7 +832,7 @@ function svcForm(x){
     <div class="actions"><button class="btn sm primary" data-act="save-svc" data-id="${esc(x.p.id)}">Guardar service</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div>`;
   return h;
 }
-const PLAN_LINK = [['freno', ['Pastillas de freno','Líquido de frenos','Frenos']], ['distribuci', ['Correa de distribución']], ['hidráulico', ['Aceite hidráulico','Filtro hidráulico']],
+const PLAN_LINK = [['freno', ['Pastillas de freno','Cintas de freno traseras','Líquido de frenos','Frenos']], ['distribuci', ['Correa de distribución']], ['hidráulico', ['Aceite hidráulico','Filtro hidráulico']],
   ['cadenas', ['Cadenas, horquillas y mástil']], ['engrase', ['Engrase general']], ['motor', ['Aceite de motor']]];
 function formItems(){ const e = eqById(F.eq); return items(e).filter(i => F.kind === 'checklist' || i.f === F.f); }
 const defVal = i => i.e === 'DOC' ? 'V' : i.e === 'NUM' ? '' : 'B';
@@ -962,7 +966,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 7 dic · fotos y notas</p>
+  <p class="hint">Versión de la app: 7 dic · otros trabajos</p>
   <section class="card"><h3>Operador de mantenimiento</h3>
    ${isSup() ? '<p class="small muted">Como supervisor ya tenés acceso a todo.</p>' : S.rolesOn === false ? '<p class="small muted">Por ahora todos cargan como operador. Los perfiles (conductor / operador con clave) se activan cuando el supervisor actualice el Code de Google.</p>' : opPin ? `<p>En este celular estás como <b>operador de mantenimiento</b>: cargás preventivos, correctivos y consumibles de todos los equipos.</p><button class="btn sm danger" data-act="op-out">Salir del perfil operador</button>`
      : `<p class="small">Hoy estás como <b>conductor</b>: ves solo los vehículos y autoelevadores (check-lists y fallas).</p><p class="small muted">El operador de mantenimiento entra con su clave para cargar preventivos de planta, tableros y consumibles.</p><div class="field"><label for="p-op">Clave de operador</label><input id="p-op" type="password" autocomplete="off"></div><div class="hint" id="p-operr"></div><button class="btn sm" data-act="op-in">Entrar como operador</button>`}</section>
@@ -1362,20 +1366,21 @@ document.addEventListener('click', ev => {
   if (a === 'reg-svc'){ const p = S.plan.find(x => x.id === id), e = eqById(p.equipo), names = svcItems(e).map(i => i.t), sel = {};
     SVC_PRESET.forEach(([re, ts]) => { if (re.test(p.t)) ts.forEach(t => { if (names.includes(t)) sel[t] = true; }); });
     V.tf = {t:'svc', id, sel, val:{}, otros:'', taller:'', costo:'', lect:String(curReading(e) || ''), fecha:todayYmd()}; F = {fotos:{}}; render(true); return; }
+  if (a === 'reg-otro'){ const e = eqById(id); V.tf = {t:'svc', id:'otro:' + id, sel:{}, val:{}, otros:'', taller:'', costo:'', lect:String(curReading(e) || ''), fecha:todayYmd()}; F = {fotos:{}}; render(true); return; }
   if (a === 'svc-it'){ const t = b.dataset.t; V.tf.sel[t] = !V.tf.sel[t]; render(true); return; }
   if (a === 'pdf-serv'){ withPdf(() => pdfServ(id)); return; }
-  if (a === 'save-svc'){ const p = S.plan.find(x => x.id === id), e = eqById(p.equipo), tf = V.tf, er = document.getElementById('t-se'), l = Number(tf.lect), d = tf.fecha || todayYmd();
+  if (a === 'save-svc'){ const otro = String(id).startsWith('otro:'), p = otro ? {id:'', t:'Otro trabajo', equipo:id.slice(5)} : S.plan.find(x => x.id === id), e = eqById(p.equipo), tf = V.tf, er = document.getElementById('t-se'), l = Number(tf.lect), d = tf.fecha || todayYmd();
     er.className = 'hint bad';
     if (d > todayYmd()){ er.textContent = 'La fecha del service no puede ser futura.'; return; }
     if (!isFinite(l) || l <= 0){ er.textContent = 'Escribí la lectura del día del service.'; return; }
     const trab = svcTrabajos(e, tf);
     if (!trab.length){ er.textContent = 'Marcá al menos una cosa que se cambió o se hizo.'; return; }
-    const rec = {equipo:p.equipo, plan:p.id, servicio:p.t, at:new Date().toISOString(), fecha:d, lectura:l, taller:tf.taller.trim(), trabajos:trab, detalle:trab.map(trabTxt).join('; '), by:me};
+    const rec = {equipo:p.equipo, plan:p.id, servicio: otro ? trab.map(t2 => t2.t === 'Otro' ? t2.det : t2.t).join(', ').slice(0, 80) : p.t, at:new Date().toISOString(), fecha:d, lectura:l, taller:tf.taller.trim(), trabajos:trab, detalle:trab.map(trabTxt).join('; '), by:me};
     const c = tf.costo === '' ? NaN : Number(tf.costo); if (isFinite(c)) rec.costo = c;
     const fotos = (F && F.fotos.svc) || [];
     const linked = S.plan.filter(q => q.equipo === p.equipo && q.id !== p.id && PLAN_LINK.some(([k, ts]) => q.t.toLowerCase().includes(k) && ts.some(t2 => tf.sel[t2])));
     er.className = 'hint'; er.textContent = 'Guardando…';
-    db.collection('servicios').add(rec).then(ref => { fotos.forEach(f => queueFoto(f.data, {equipo:p.equipo, servicio:ref.id, item:'Service: ' + p.t, at:rec.at})); return db.doc('plan/' + p.id).update({ultLectura:l, ultFecha:d, avisado:''}); })
+    db.collection('servicios').add(rec).then(ref => { fotos.forEach(f => queueFoto(f.data, {equipo:p.equipo, servicio:ref.id, item:(otro ? 'Trabajo: ' : 'Service: ') + rec.servicio, at:rec.at})); return otro ? null : db.doc('plan/' + p.id).update({ultLectura:l, ultFecha:d, avisado:''}); })
       .then(async () => { for (const q of linked) await db.doc('plan/' + q.id).update({ultLectura:l, ultFecha:d, avisado:''}); })
       .then(() => { V.tf = null; F = null; flash('Service registrado' + (linked.length ? '. También se actualizó: ' + linked.map(q => q.t).join(', ') : '') + '.'); })
       .catch(err => { er.className = 'hint bad'; er.textContent = writeErr(err); }); return; }
