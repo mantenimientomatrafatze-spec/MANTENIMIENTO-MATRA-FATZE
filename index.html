@@ -173,6 +173,9 @@ textarea{min-height:84px;resize:vertical}
 .s-fz{background:var(--c-fz)} .s-mt{background:var(--c-mt)} .s-cm{background:var(--c-cm)}
 .slbl{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--muted)} .slbl i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:0}
 .d-fz{background:var(--c-fz)} .d-mt{background:var(--c-mt)} .d-cm{background:var(--c-cm)}
+.nota-it{display:none;width:100%;margin-top:8px;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.q.r .nota-it,.q.m .nota-it{display:block}
+.fotobtn.sec{border-color:var(--muted)}
 </style>
 </head>
 <body>
@@ -391,6 +394,7 @@ function render(force){
   else if (V.tab === 'svc') h += renderSvc();
   else h += isSup() ? renderTablero() : renderInicio();
   $main.innerHTML = h;
+  saveDraft();
   if (V.screen === 'form') queueMicrotask(updateForm);
   if (V.screen === 'cor') queueMicrotask(updateCor);
 }
@@ -577,7 +581,7 @@ async function sendCons(){
     const rec = {at: atFrom(F.fecha), cargado: new Date().toISOString(), by: me, item: F.item, tipo: 'cambio', cant: 1, equipo: e.id, motivo: F.motivo === 'Otro' ? 'Otro: ' + F.otro.trim() : F.motivo, nota: F.nota.trim()};
     await db.collection('movimientos').add(rec);
     const st = stockList().find(x => x.id === rec.item), s = stockState(st);
-    F = null; openEq(e.id);
+    F = null; clearDraft(); openEq(e.id);
     flash(`Cambio de ${st.nombre.toLowerCase()} registrado.` + (s.q === null ? '' : s.q <= 0 ? ' NO QUEDA STOCK: avisá al supervisor.' : ` Quedan ${s.q}.` + (s.cls === 'bad' ? ' Stock bajo: se avisó al supervisor.' : '')), s.cls === 'bad' ? 'bad' : 'ok');
   } catch(err){ F.busy = false; render(true); const el = document.getElementById('h-err'); if (el){ el.className = 'hint bad'; el.textContent = writeErr(err); } }
 }
@@ -736,18 +740,28 @@ function renderSvc(){
 
 /* ---------- Formulario: preventivo / check-list ---------- */
 function startForm(e, kind, f){
-  F = {fotos:{}, fecha:todayYmd(), eq:e.id, kind, f: f || null, motivo: kind === 'checklist' ? (e.familia === 'autoelevador' ? 'lunes' : null) : null, ans:{}, val:{}, lectura:'', confirm:false, origen:'', destino:'', destinoOtro:'', obs:'', busy:false};
+  F = {fotos:{}, notas:{}, fecha:todayYmd(), eq:e.id, kind, f: f || null, motivo: kind === 'checklist' ? (e.familia === 'autoelevador' ? 'lunes' : null) : null, ans:{}, val:{}, lectura:'', confirm:false, origen:'', destino:'', destinoOtro:'', obs:'', busy:false};
   if (kind === 'prev' && !F.f){ const fs = freqs(e); const ms = monthStart(F.fecha ? new Date(F.fecha + 'T12:00:00') : new Date()); const pend = fs.find(x => { const p = prevIn(e, x, ms); return p.scheduled && !p.done; }); F.f = pend || fs[0]; }
   V.screen = 'form'; V.msg = null; render(true); window.scrollTo({top:0});
 }
 function thumbsHtml(k){ return ((F && F.fotos[k]) || []).map((f, i) => `<div class="thumb"><img src="${f.data}" alt="Foto ${i+1}"><button type="button" data-act="del-foto" data-k="${esc(k)}" data-i="${i}" aria-label="Quitar foto">×</button></div>`).join(''); }
-function fotoArea(k, always){ return `<div class="fotos${always ? ' on' : ''}"><label class="fotobtn">📷 ${always ? 'Agregar foto' : 'Foto del desvío'}<input type="file" accept="image/*" data-foto="${esc(k)}" hidden></label><div class="thumbs" id="th-${esc(k)}">${thumbsHtml(k)}</div>${always ? '' : '<span class="hint">Sacale una foto: queda como registro.</span>'}</div>`; }
+function fotoArea(k, always){ return `<div class="fotos${always ? ' on' : ''}"><label class="fotobtn">📷 Sacar foto<input type="file" accept="image/*" capture="environment" data-foto="${esc(k)}" hidden></label><label class="fotobtn sec">🖼 Galería<input type="file" accept="image/*" data-foto="${esc(k)}" hidden></label><div class="thumbs" id="th-${esc(k)}">${thumbsHtml(k)}</div>${always ? '' : '<span class="hint">Escribí qué viste y, si podés, sacale una foto: queda como registro.</span>'}</div>`; }
 function shrink(file){ return new Promise((res, rej) => { const url = URL.createObjectURL(file), img = new Image(); img.onload = () => { const sc = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.7)); }; img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); }; img.src = url; }); }
+/* Borrador: lo que se está cargando queda guardado en el celular. Si Android cierra la app al abrir la cámara, se recupera. */
+const DRAFT_K = 'borrador';
+function saveDraft(){ if (!F || !['form', 'cor', 'cons'].includes(V.screen)) return; const d = {F, screen: V.screen, eq: V.eq, me, t: Date.now()};
+  try { localStorage.setItem(DRAFT_K, JSON.stringify(d)); } catch(e){ try { localStorage.setItem(DRAFT_K, JSON.stringify(Object.assign({}, d, {F: Object.assign({}, F, {fotos: {}}), sinFotos: true}))); } catch(e2){} } }
+function clearDraft(){ try { localStorage.removeItem(DRAFT_K); } catch(e){} }
+function restoreDraft(){ let d = null; try { d = JSON.parse(localStorage.getItem(DRAFT_K) || 'null'); } catch(e){}
+  if (!d || !d.F || Date.now() - d.t > 12 * 3600e3 || d.me !== me || !eqById(d.F.eq)) return false;
+  const h = decodeURIComponent((location.hash || '').slice(1)).toLowerCase(); if (h && h !== d.F.eq) return false;   // escaneó otro QR: no pisar
+  F = d.F; F.busy = false; F.fotos = F.fotos || {}; F.notas = F.notas || {}; V.screen = d.screen; V.eq = d.eq;
+  V.msg = {t: 'Recuperamos lo que estabas cargando' + (d.sinFotos ? ' (las fotos no entraron en la memoria: volvé a sacarlas)' : '') + '. Revisalo y guardalo.', k: 'ok'}; return true; }
 async function addFoto(input){
   const k = input.dataset.foto, file = input.files && input.files[0]; input.value = ''; if (!file || !F) return;
   F.fotos[k] = F.fotos[k] || []; const th = document.getElementById('th-' + k);
   if (F.fotos[k].length >= 3){ if (th) th.insertAdjacentHTML('beforeend', '<span class="hint bad">Máximo 3 fotos.</span>'); return; }
-  try { const data = await shrink(file); F.fotos[k].push({data}); if (th) th.innerHTML = thumbsHtml(k); }
+  try { const data = await shrink(file); F.fotos[k].push({data}); if (th) th.innerHTML = thumbsHtml(k); saveDraft(); }
   catch(e){ if (th) th.insertAdjacentHTML('beforeend', '<span class="hint bad">No se pudo leer la foto.</span>'); }
 }
 function galHtml(list){ if (!list || !list.length) return ''; return `<div class="gal">${list.map(f => { const src = f.local || ('https://drive.google.com/thumbnail?id=' + encodeURIComponent(f.fileId || '') + '&sz=w320'); const img = `<img src="${esc(src)}" alt="Foto: ${esc(f.item || '')}" loading="lazy">`; return f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.item || 'Foto')}">${img}</a>` : `<span title="Pendiente de envío">${img}</span>`; }).join('')}</div>`; }
@@ -838,7 +852,7 @@ function renderForm(){
     h += `<div class="q ${cls}" data-q="${esc(it.k)}"><div class="q-t">${it.g ? '<span class="seg">Seguridad</span>' : ''}<b>${esc(it.t)}</b>${it.a ? `<span>${esc(it.a)}</span>` : ''}</div>`;
     if (it.e === 'NUM') h += `<input type="number" inputmode="decimal" data-num="${esc(it.k)}" value="${esc(F.val[it.k] ?? '')}" placeholder="${it.mn != null || it.mx != null ? (it.mn != null ? 'mín. ' + it.mn : '') + (it.mn != null && it.mx != null ? ' · ' : '') + (it.mx != null ? 'máx. ' + it.mx : '') : 'valor'}${it.u ? ' ' + esc(it.u) : ''}">`;
     else { const o = OPTS[it.e] || OPTS.BRM; h += `<div class="opts" style="--n:${o.length}" role="group" aria-label="${esc(it.t)}">${o.map(([ov,ol]) => `<button type="button" data-act="ans" data-k="${esc(it.k)}" data-v="${ov}" aria-pressed="${v === ov}">${ol}</button>`).join('')}</div>`; }
-    h += fotoArea(it.k) + `</div>`;
+    h += `<textarea class="nota-it" data-nota="${esc(it.k)}" rows="2" maxlength="300" placeholder="Observación de este ítem (ej.: nivel bajo de refrigerante, no posee gato)">${esc((F.notas || {})[it.k] || '')}</textarea>` + fotoArea(it.k) + `</div>`;
   }
   if (sec !== null) h += `</section>`;
   h += `<div class="field"><label for="f-obs">Observaciones</label><textarea id="f-obs" placeholder="Detalle de lo que está Regular o Mal">${esc(F.obs)}</textarea></div>
@@ -880,6 +894,7 @@ function updateForm(){
   hs.textContent = d.length ? `${d.length} ítem(s) con desvío: se abre un correctivo por cada uno y se avisa al supervisor por mail.` + (g.length ? ` En MAL (${g.map(x => x.it.t).join(', ')}): el equipo NO se puede usar${F.motivo === 'viaje' ? ' ni salir de viaje' : ''}.` : '') + (rg.length ? ` En REGULAR (${rg.map(x => x.it.t).join(', ')}): se puede usar con precaución.` : '') : 'Todo bien.';
   btn.disabled = !ok || F.busy || readOnly();
   btn.textContent = F.busy ? 'Guardando…' : ok ? (F.kind === 'prev' ? 'Guardar preventivo' : 'Guardar check-list') : why;
+  saveDraft();
 }
 function writeErr(err){ if (err && err.code === 'invalid_argument') return 'No tenés permiso para guardar esto.'; if (err && err.message === 'limite') return 'Se alcanzó el límite de cargas por unos minutos. Probá de nuevo en un rato.'; if (err && err.message === 'tamano') return 'El texto o la foto es demasiado grande.'; if (err && err.code === 'quota_exceeded') return 'La base de datos está llena. Avisá al supervisor.'; return 'No se pudo guardar. Revisá la conexión y probá de nuevo.'; }
 async function sendForm(){
@@ -895,12 +910,12 @@ async function sendForm(){
     const ref = await db.collection('registros').add(rec);
     for (const x of d){
       const cref = await db.collection('correctivos').add({equipo:e.id, at, cargado, by:me, origen: F.kind === 'prev' ? 'preventivo' : 'checklist', registro:ref.id, item:x.it.t, tipo:x.it.s, grav:x.grav, fuera:x.grav === 'alta',
-        desc: `${x.it.s && x.it.s !== 'Rutina' ? x.it.s + ' > ' : ''}${x.it.t}: ${x.it.e === 'NUM' ? (F.val[x.it.k] + (x.it.u ? ' ' + x.it.u : '') + ' (fuera de rango)') : lblIt(x.it, x.v)}${rec.obs ? '. Obs.: ' + rec.obs : ''}`.slice(0, 600), reparado:false});
+        desc: `${x.it.s && x.it.s !== 'Rutina' ? x.it.s + ' > ' : ''}${x.it.t}: ${x.it.e === 'NUM' ? (F.val[x.it.k] + (x.it.u ? ' ' + x.it.u : '') + ' (fuera de rango)') : lblIt(x.it, x.v)}${String((F.notas || {})[x.it.k] || '').trim() ? ' — ' + String(F.notas[x.it.k]).trim().replace(/\.$/, '') : ''}${rec.obs ? '. Obs.: ' + rec.obs : ''}`.slice(0, 600), reparado:false});
       for (const f of (F.fotos[x.it.k] || [])) queueFoto(f.data, {equipo:e.id, registro:ref.id, correctivo:cref.id, item:x.it.t, at});
     }
     if (d.length) queueAviso({registro: ref.id});
     V.done = {fotos: d.reduce((n, x) => n + (F.fotos[x.it.k] || []).length, 0), kind:'reg', id:ref.id, rec:{...rec, id:ref.id}, graves:rec.graves, desv:d.length, viaje:F.motivo === 'viaje'};
-    F = null; V.screen = 'done'; render(true); window.scrollTo({top:0});
+    F = null; clearDraft(); V.screen = 'done'; render(true); window.scrollTo({top:0});
   } catch(err){ F.busy = false; updateForm(); const el = document.getElementById('h-err'); if (el){ el.className = 'hint bad'; el.textContent = writeErr(err); } }
 }
 
@@ -924,7 +939,7 @@ function renderCorForm(){
 }
 function guardBox(){ const ph = S.cfg.telefono; return `<div class="banner bad"><b>Hay ítems en MAL: no uses el equipo.</b> Señalizalo con tarjeta roja y avisá ahora al supervisor.${ph ? `<div class="phone" style="margin-top:6px">${esc(ph)}</div>` : ''}</div>`; }
 function updateCor(){
-  if (!F || V.screen !== 'cor') return; const btn = document.getElementById('b-send'); if (!btn) return;
+  if (!F || V.screen !== 'cor') return; saveDraft(); const btn = document.getElementById('b-send'); if (!btn) return;
   document.getElementById('c-grave').innerHTML = F.grav === 'alta' ? guardBox() : '';
   const ok = fechaOk() && F.tipo && F.grav && F.desc.trim() && F.reparado !== null && (!F.reparado || F.trabajo.trim());
   btn.disabled = !ok || F.busy || readOnly();
@@ -940,14 +955,14 @@ async function sendCor(){
     const nf = (F.fotos._ || []).length;
     queueAviso({correctivo: ref.id});
     V.done = {fotos:nf, kind:'cor', id:ref.id, rec:{...rec, id:ref.id}, graves: rec.grav === 'alta' && !rec.reparado ? 1 : 0};
-    F = null; V.screen = 'done'; render(true); window.scrollTo({top:0});
+    F = null; clearDraft(); V.screen = 'done'; render(true); window.scrollTo({top:0});
   } catch(err){ F.busy = false; updateCor(); const el = document.getElementById('h-err'); if (el){ el.className = 'hint bad'; el.textContent = writeErr(err); } }
 }
 function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 6 dic · seguridad</p>
+  <p class="hint">Versión de la app: 7 dic · fotos y notas</p>
   <section class="card"><h3>Operador de mantenimiento</h3>
    ${isSup() ? '<p class="small muted">Como supervisor ya tenés acceso a todo.</p>' : S.rolesOn === false ? '<p class="small muted">Por ahora todos cargan como operador. Los perfiles (conductor / operador con clave) se activan cuando el supervisor actualice el Code de Google.</p>' : opPin ? `<p>En este celular estás como <b>operador de mantenimiento</b>: cargás preventivos, correctivos y consumibles de todos los equipos.</p><button class="btn sm danger" data-act="op-out">Salir del perfil operador</button>`
      : `<p class="small">Hoy estás como <b>conductor</b>: ves solo los vehículos y autoelevadores (check-lists y fallas).</p><p class="small muted">El operador de mantenimiento entra con su clave para cargar preventivos de planta, tableros y consumibles.</p><div class="field"><label for="p-op">Clave de operador</label><input id="p-op" type="password" autocomplete="off"></div><div class="hint" id="p-operr"></div><button class="btn sm" data-act="op-in">Entrar como operador</button>`}</section>
@@ -1118,7 +1133,7 @@ async function pdfReg(id){
     if (it.e === 'NUM'){ const vv = r.valores && r.valores[it.k] != null ? r.valores[it.k] + (it.u ? ' ' + it.u : '') : '-'; extra.push((it.po || (r.tipo === 'checklist' ? 'Valor:' : 'Valor medido:')) + ' ' + vv + (c === 'M' ? ' (fuera de rango)' : '')); }
     else if (it.e === 'DOC'){ if (it.po) extra.push(it.po); extra.push(LBL[c] || ''); }
     else if (it.po) extra.push(it.po);
-    if (['R','M','X','N'].includes(c)) extra.push('Se abrió correctivo' + (fotos.some(f => f.item === it.t) ? ' (con foto)' : ''));
+    if (['R','M','X','N'].includes(c)){ const cr = cors.find(q => q.item === it.t), nm = cr && String(cr.desc || '').match(/ — (.*?)(?:\. Obs\.: |$)/); if (nm) extra.unshift(nm[1]); extra.push('Se abrió correctivo' + (fotos.some(f => f.item === it.t) ? ' (con foto)' : '')); }
     return {nota: r.tipo === 'checklist' ? (c || '') : noteFor(it, c), obs: extra.filter(Boolean).join('. ')}; };
   let hd, rows;
   const fecha = fd(r.at), lect = r.lectura ? fmt(r.lectura) : '';
@@ -1232,8 +1247,8 @@ async function exportCsv(){
 
 /* ---------- Acciones ---------- */
 function flash(t, k){ V.msg = {t, k}; clearTimeout(flash.t); flash.t = setTimeout(() => { V.msg = null; render(); }, 6000); render(true); }
-function goHome(){ F = null; V.tf = null; V.screen = 'home'; V.eq = null; try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} render(true); window.scrollTo({top:0}); }
-function openEq(id){ F = null; V.tf = null; V.screen = 'equipo'; V.eq = id; try { history.replaceState(null, '', '#' + id); } catch(e){} render(true); window.scrollTo({top:0}); }
+function goHome(){ F = null; clearDraft(); V.tf = null; V.screen = 'home'; V.eq = null; try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} render(true); window.scrollTo({top:0}); }
+function openEq(id){ F = null; clearDraft(); V.tf = null; V.screen = 'equipo'; V.eq = id; try { history.replaceState(null, '', '#' + id); } catch(e){} render(true); window.scrollTo({top:0}); }
 const withPdf = fn => Promise.resolve().then(fn).catch(err => flash(err && err.message === 'nolib' ? 'No se pudo cargar el generador de PDF. Revisá la conexión.' : 'No se pudo armar el PDF.', 'bad'));
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, id = b.dataset.id;
@@ -1273,7 +1288,7 @@ document.addEventListener('click', ev => {
   if (a === 'send-cons'){ sendCons(); return; }
   if (a === 'stock-f'){ V.tf = {t: b.dataset.k, item: 'capacitivo'}; render(true); return; }
   if (a === 'stock-ok'){ stockSave(); return; }
-  if (a === 'cancel-form'){ const e = F && F.eq; F = null; if (e) openEq(e); else goHome(); return; }
+  if (a === 'cancel-form'){ const e = F && F.eq; F = null; clearDraft(); if (e) openEq(e); else goHome(); return; }
   if (a === 'pick-f'){ F.f = b.dataset.v; F.fPicked = true; F.ans = {}; F.val = {}; render(true); return; }
   if (a === 'motivo'){ F.motivo = b.dataset.v; render(true); return; }
   if (a === 'destino'){ F.destino = b.dataset.v; render(true); return; }
@@ -1288,7 +1303,7 @@ document.addEventListener('click', ev => {
   if (a === 'close'){ V.tf = {t:'close', id}; render(true); const t = document.getElementById('t-trab'); if (t) t.focus(); return; }
   if (a === 'confirm-close'){ const trabajo = document.getElementById('t-trab').value.trim(), repuestos = document.getElementById('t-rep').value.trim(); if (!trabajo){ document.getElementById('t-trab').focus(); return; }
     db.doc('cierres/' + id).set({at:new Date().toISOString(), by:me, trabajo, repuestos}).then(() => { V.tf = null; flash('Correctivo cerrado. El equipo quedó liberado.'); }).catch(err => { V.tf = null; flash(writeErr(err), 'bad'); }); return; }
-  if (a === 'del-foto'){ const k = b.dataset.k, i = Number(b.dataset.i); if (F && F.fotos[k]){ F.fotos[k].splice(i, 1); const th = document.getElementById('th-' + k); if (th) th.innerHTML = thumbsHtml(k); } return; }
+  if (a === 'del-foto'){ const k = b.dataset.k, i = Number(b.dataset.i); if (F && F.fotos[k]){ F.fotos[k].splice(i, 1); const th = document.getElementById('th-' + k); if (th) th.innerHTML = thumbsHtml(k); saveDraft(); } return; }
   if (a === 'del'){ V.tf = {t:'del', id, col:b.dataset.col}; render(true); const t = document.getElementById('del-pin'); if (t) t.focus(); return; }
   if (a === 'del-ok'){ const pin = (document.getElementById('del-pin') || {}).value || ''; if (!pin.trim()){ V.tf.err = 'Escribí la clave para borrar.'; render(true); const t = document.getElementById('del-pin'); if (t) t.focus(); return; }
     b.disabled = true; b.textContent = 'Borrando…';
@@ -1379,7 +1394,8 @@ document.addEventListener('input', ev => {
   if (t.id === 'f-fecha' && F){ F.fecha = t.value; if (F.kind === 'prev' && !F.fPicked){ const e = eqById(F.eq), fs = freqs(e), ms = monthStart(new Date((F.fecha || todayYmd()) + 'T12:00:00')); const pend = fs.find(x => { const q = prevIn(e, x, ms); return q.scheduled && !q.done; }); if (pend) F.f = pend; } const y = window.scrollY; render(true); window.scrollTo({top:y}); return; }
   if (t.id === 'f-hist'){ V.hist = t.value; render(true); return; }
   if (!F) return;
-  if (t.id === 'k-otro' || t.id === 'k-cnota'){ F[t.id === 'k-otro' ? 'otro' : 'nota'] = t.value; const btn = document.getElementById('b-send'); if (btn && t.id === 'k-otro'){ btn.disabled = !consOk(); btn.textContent = consOk() ? 'Guardar cambio (descuenta 1)' : 'Contá el motivo'; } return; }
+  if (t.dataset && t.dataset.nota !== undefined){ F.notas = F.notas || {}; F.notas[t.dataset.nota] = t.value; saveDraft(); return; }
+  if (t.id === 'k-otro' || t.id === 'k-cnota'){ F[t.id === 'k-otro' ? 'otro' : 'nota'] = t.value; saveDraft(); const btn = document.getElementById('b-send'); if (btn && t.id === 'k-otro'){ btn.disabled = !consOk(); btn.textContent = consOk() ? 'Guardar cambio (descuenta 1)' : 'Contá el motivo'; } return; }
   if (t.dataset.num){ F.val[t.dataset.num] = t.value; const it = formItems().find(i => i.k === t.dataset.num); const st = numState(it, t.value); const q = t.closest('.q'); q.classList.toggle('m', st === 'M'); updateForm(); return; }
   const map = {'f-lect':'lectura','f-origen':'origen','f-dotro':'destinoOtro','f-obs':'obs','c-desc':'desc','c-trab':'trabajo','c-rpu':'repuestos','c-hs':'horas'};
   if (map[t.id]){ F[map[t.id]] = t.value; if (V.screen === 'form') updateForm(); else updateCor(); }
@@ -1465,6 +1481,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 (function start(){
   me = LS.get('nombre', null); supPin = LS.get('pin', '') || ''; canEdit = !!supPin; opPin = LS.get('oppin', '') || ''; S.rolesOn = LS.get('roleson', false);
   const cached = LS.get('cache', null); if (cached){ applyData(cached); S.loaded = true; }
+  if (me) restoreDraft();
   if (!me){ V.pendingEq = V.screen === 'equipo' ? V.eq : null; V.screen = 'perfil'; }
   render(true);
   load().then(flush);
