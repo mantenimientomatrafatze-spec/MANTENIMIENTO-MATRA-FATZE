@@ -176,6 +176,11 @@ textarea{min-height:84px;resize:vertical}
 .nota-it{display:none;width:100%;margin-top:8px;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
 .q.r .nota-it,.q.m .nota-it{display:block}
 .fotobtn.sec{border-color:var(--muted)}
+.vcard{background:var(--surface);border:2px solid var(--ink);border-radius:14px;padding:14px 16px;margin-top:16px}
+.vtitle{margin:0;font:700 22px var(--display);color:var(--ink);text-transform:none;letter-spacing:0}
+.vsec{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.vsec.l-bad{border-left:5px solid var(--bad);padding-left:10px} .vsec.l-warn{border-left:5px solid var(--warn);padding-left:10px} .vsec.l-ok{border-left:5px solid var(--ok);padding-left:10px}
+.mlist{display:grid;gap:6px;margin:8px 0}.mrow{display:grid;gap:2px;padding:6px 0;border-bottom:1px dashed var(--line)}
 </style>
 </head>
 <body>
@@ -321,7 +326,7 @@ function eqState(e){
 }
 function planRows(e){
   const cur = curReading(e) || 0, w = weeklyUse(e) || 0;
-  return S.plan.filter(p => p.equipo === e.id).map(p => {
+  return S.plan.filter(p => p.equipo === e.id && /motor/i.test(p.t)).map(p => {   // solo el service de motor; el resto se carga como mantenimiento
     if ((p.ultLectura == null || p.ultLectura === '') && !p.ultFecha) return {p, s:{st:'sin', rem:null}};
     const next = p.cada ? (p.ultLectura || 0) + p.cada : null; const rem = next != null ? next - cur : null;
     const thr = Math.max(p.aviso || 0, 2*w);
@@ -367,7 +372,7 @@ function render(force){
   $role.textContent = (isSup() ? 'Supervisor' : (me || 'Mi perfil')) + ' ▾';
   $role.className = 'role' + (isSup() ? ' sup' : '');
   const tabs = isSup()
-    ? [['home','Resumen'],['eqs','Equipos y QR'],['cor','Correctivos', openCors().length],['hist','Historial'],['svc','Services km']]
+    ? [['home','Resumen'],['eqs','Equipos y QR'],['cor','Correctivos', openCors().length],['hist','Historial'],['svc','Services']]
     : [['home','Inicio'],['eqs', isOp() ? 'Equipos' : 'Vehículos'],['hist','Historial']];
   if (S.eq.some(isLaser)){ const low = stockList().filter(st => stockState(st).cls === 'bad').length; tabs.push(['stock','Consumibles', low || 0]); }
   if (!tabs.find(t => t[0] === V.tab)) V.tab = 'home';
@@ -727,19 +732,28 @@ function renderHist(){
     ${timeline(V.hist || null, 300)}`;
 }
 function renderSvc(){
-  const rows = []; for (const e of S.eq.filter(isVeh)) for (const x of planRows(e)) rows.push({e, ...x});
-  return `<div><h1>Services por km u horas</h1><p class="muted">Se calculan con los km u horas que cargan los operadores en cada check-list. El aviso salta cuando falta menos que el umbral o que 2 semanas de uso.</p></div>
-    <div class="list">${rows.map(x => { const reg = V.tf && V.tf.t === 'svc' && V.tf.id === x.p.id; const m = x.e.medidor === 'h' ? 'h' : 'km';
-      return `<article class="card ${x.s.st === 'vencido' ? 'l-bad' : x.s.st === 'proximo' ? 'l-warn' : x.s.st === 'ok' ? 'l-ok' : ''}"><div class="row"><b>${esc(x.e.name)} · ${esc(x.p.t)}</b><span class="chip ${x.s.st === 'vencido' ? 'bad' : x.s.st === 'proximo' ? 'warn' : x.s.st === 'ok' ? 'ok' : 'neutral'}">${{vencido:'Vencido',proximo:'Próximo',ok:'Al día',sin:'Sin datos'}[x.s.st]}</span></div>
-        <p class="small">${esc(svcText(x, x.e))}</p><p class="small muted">Cada ${x.p.cada ? fmt(x.p.cada) + ' ' + m : ''}${x.p.cada && x.p.meses ? ' o ' : ''}${x.p.meses ? x.p.meses + ' meses' : ''} · último: ${x.p.ultLectura != null ? fmt(x.p.ultLectura) + ' ' + m : '—'} el ${fd(x.p.ultFecha)}${isSup() ? ` <button class="link small" data-act="edit-int" data-id="${esc(x.p.id)}">Cambiar intervalo</button>` : ''}</p>
-        ${isSup() && V.tf && V.tf.t === 'int' && V.tf.id === x.p.id ? `<div class="actions" style="align-items:end"><div class="field" style="max-width:140px"><label for="i-cada">Cada (${m})</label><input id="i-cada" type="number" inputmode="numeric" value="${x.p.cada || ''}"></div><div class="field" style="max-width:140px"><label for="i-meses">o cada (meses)</label><input id="i-meses" type="number" inputmode="numeric" value="${x.p.meses || ''}"></div><div class="field" style="max-width:140px"><label for="i-aviso">Avisar antes (${m})</label><input id="i-aviso" type="number" inputmode="numeric" value="${x.p.aviso || ''}"></div></div><div class="actions"><button class="btn sm primary" data-act="save-int" data-id="${esc(x.p.id)}">Guardar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div>` : ''}
-        ${(() => { const ls = S.serv.filter(v => v.plan === x.p.id).sort((a,b) => a.at < b.at ? 1 : -1)[0]; return ls ? `<p class="small"><b>Último service:</b> ${fd(ls.fecha || ls.at)} · ${esc(ls.detalle || ls.nota || '')} <button class="link small" data-act="pdf-serv" data-id="${esc(ls.id)}">PDF</button></p>` : ''; })()}
-        ${reg ? svcForm(x)
-          : `<button class="btn sm" data-act="reg-svc" data-id="${esc(x.p.id)}">Registrar service hecho</button>`}</article>`; }).join('')}</div>
-    <h2>Otros trabajos</h2><p class="small muted">Para mantenimientos que no son un service programado: cambio de neumáticos, cintas de freno, etc. Quedan en el historial del vehículo.</p>
-    ${(() => { const o = V.tf && V.tf.t === 'svc' && String(V.tf.id).startsWith('otro:') ? eqById(V.tf.id.slice(5)) : null;
-      return o ? `<article class="card"><b>${esc(o.name)} · Otro trabajo</b>${svcForm({e:o, p:{id:'otro:' + o.id, t:'Otro trabajo', equipo:o.id}})}</article>`
-        : `<div class="actions">${S.eq.filter(isVeh).map(e => `<button class="btn sm" data-act="reg-otro" data-id="${esc(e.id)}">${esc(e.name)}</button>`).join('')}</div>`; })()}`;
+  return `<div><h1>Services y mantenimiento</h1><p class="muted">Un recuadro por vehículo: el <b>service de motor</b> (se calcula con los km u horas de los check-lists) y los <b>mantenimientos</b> que se cargan a mano, con su kilometraje.</p></div>` + S.eq.filter(isVeh).map(vehCard).join('');
+}
+function vehCard(e){
+  const m = e.medidor === 'h' ? 'h' : 'km', cur = curReading(e), x = planRows(e)[0];
+  let h = `<section class="vcard"><div class="row"><h2 class="vtitle">${esc(e.name)}</h2><span class="mono small">${cur ? fmt(cur) + ' ' + m : ''}</span></div>`;
+  if (x){
+    const reg = V.tf && V.tf.t === 'svc' && V.tf.id === x.p.id;
+    h += `<div class="vsec ${x.s.st === 'vencido' ? 'l-bad' : x.s.st === 'proximo' ? 'l-warn' : x.s.st === 'ok' ? 'l-ok' : ''}"><div class="row"><b>Service de motor</b><span class="chip ${x.s.st === 'vencido' ? 'bad' : x.s.st === 'proximo' ? 'warn' : x.s.st === 'ok' ? 'ok' : 'neutral'}">${{vencido:'Vencido',proximo:'Próximo',ok:'Al día',sin:'Sin datos'}[x.s.st]}</span></div>
+      <p class="small">${esc(svcText(x, e))}</p><p class="small muted">Cada ${x.p.cada ? fmt(x.p.cada) + ' ' + m : ''}${x.p.cada && x.p.meses ? ' o ' : ''}${x.p.meses ? x.p.meses + ' meses' : ''} · último: ${x.p.ultLectura != null && x.p.ultLectura !== '' ? fmt(x.p.ultLectura) + ' ' + m : '—'} el ${fd(x.p.ultFecha)}${isSup() ? ` <button class="link small" data-act="edit-int" data-id="${esc(x.p.id)}">Cambiar intervalo</button>` : ''}</p>
+      ${isSup() && V.tf && V.tf.t === 'int' && V.tf.id === x.p.id ? `<div class="actions" style="align-items:end"><div class="field" style="max-width:140px"><label for="i-cada">Cada (${m})</label><input id="i-cada" type="number" inputmode="numeric" value="${x.p.cada || ''}"></div><div class="field" style="max-width:140px"><label for="i-meses">o cada (meses)</label><input id="i-meses" type="number" inputmode="numeric" value="${x.p.meses || ''}"></div><div class="field" style="max-width:140px"><label for="i-aviso">Avisar antes (${m})</label><input id="i-aviso" type="number" inputmode="numeric" value="${x.p.aviso || ''}"></div></div><div class="actions"><button class="btn sm primary" data-act="save-int" data-id="${esc(x.p.id)}">Guardar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div>` : ''}
+      ${(() => { const ls = S.serv.filter(v => v.plan === x.p.id).sort((a,b) => (a.fecha || a.at) < (b.fecha || b.at) ? 1 : -1)[0]; return ls ? `<p class="small"><b>Último service:</b> ${fd(ls.fecha || ls.at)} · ${esc(ls.detalle || ls.nota || '')} <button class="link small" data-act="pdf-serv" data-id="${esc(ls.id)}">PDF</button></p>` : ''; })()}
+      ${reg ? svcForm(Object.assign({e}, x)) : `<button class="btn sm" data-act="reg-svc" data-id="${esc(x.p.id)}">Registrar service de motor</button>`}</div>`;
+  }
+  const ms = S.serv.filter(v => v.equipo === e.id && !v.plan).sort((a,b) => (a.fecha || a.at) < (b.fecha || b.at) ? 1 : -1), all = (V.mantAll || {})[e.id];
+  h += `<div class="vsec"><b>Mantenimientos</b>${ms.length ? `<div class="mlist">${(all ? ms : ms.slice(0, 4)).map(v => `<div class="mrow"><span class="small muted">${fd(v.fecha || v.at)}${v.lectura ? ' · ' + fmt(v.lectura) + ' ' + m : ''}</span><span>${esc(v.detalle || v.servicio || '')}${v.taller ? ' <span class="small muted">· ' + esc(v.taller) + '</span>' : ''} <button class="link small" data-act="pdf-serv" data-id="${esc(v.id)}">PDF</button></span></div>`).join('')}</div>${ms.length > 4 ? `<button class="link small" data-act="mant-all" data-id="${esc(e.id)}">${all ? 'Ver menos' : 'Ver los ' + ms.length}</button>` : ''}` : '<p class="small muted">Todavía no hay mantenimientos cargados.</p>'}`;
+  if (V.tf && V.tf.t === 'mant' && V.tf.id === e.id) h += `<div class="ce-form"><div class="field"><label for="m-txt">¿Qué se hizo?</label><textarea id="m-txt" maxlength="500" placeholder="Ej.: cambio de cintas de freno traseras">${esc(V.tf.txt || '')}</textarea></div>
+      <div class="actions" style="align-items:end"><div class="field" style="max-width:170px"><label for="m-km">${m === 'h' ? 'Horas' : 'Kilometraje'}</label><input id="m-km" type="number" inputmode="numeric" value="${esc(V.tf.lect || '')}"></div><div class="field" style="max-width:190px"><label for="m-fecha">Fecha</label><input id="m-fecha" type="date" max="${todayYmd()}" value="${esc(V.tf.fecha)}"></div></div>
+      <div class="field"><label for="m-taller">Taller o quién lo hizo (opcional)</label><input id="m-taller" type="text" maxlength="80"></div><div class="field"><label for="m-costo">Costo (opcional, $)</label><input id="m-costo" type="number" inputmode="decimal" style="max-width:170px"></div>
+      <div class="field"><label>Foto de la factura o del trabajo (opcional)</label>${fotoArea('mant', true)}</div>
+      <div class="hint" id="m-err" role="alert"></div><div class="actions"><button class="btn sm primary" data-act="save-mant" data-id="${esc(e.id)}">Guardar mantenimiento</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></div>`;
+  else if (isSup()) h += `<button class="btn sm primary" data-act="add-mant" data-id="${esc(e.id)}">+ Agregar mantenimiento</button>`;
+  return h + `</div></section>`;
 }
 
 /* ---------- Formulario: preventivo / check-list ---------- */
@@ -791,19 +805,19 @@ const OIL = (ph) => [{k:'marca', ph:'Marca (ej.: YPF Extravida)'}, {k:'visc', ph
 const SVC_UNIT = {
   hilux: [ /* diésel */
     {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'}, {t:'Filtro de habitáculo'},
-    {t:'Correa de accesorios'}, {t:'Pastillas de freno'}, {t:'Cintas de freno traseras'}, {t:'Líquido de frenos'}, {t:'Neumáticos delanteros'}, {t:'Neumáticos traseros'}],
+    {t:'Correa de accesorios'}],
   strada: [ /* nafta */
     {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'}, {t:'Filtro de habitáculo'},
-    {t:'Bujías'}, {t:'Correa de accesorios'}, {t:'Pastillas de freno'}, {t:'Cintas de freno traseras'}, {t:'Líquido de frenos'}, {t:'Neumáticos delanteros'}, {t:'Neumáticos traseros'}]
+    {t:'Bujías'}, {t:'Correa de accesorios'}]
 };
 const SVC_ITEMS = {
-  liviano: [{t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'}, {t:'Filtro de habitáculo'}, {t:'Pastillas de freno'}, {t:'Líquido de frenos'}, {t:'Neumáticos delanteros'}, {t:'Neumáticos traseros'}],
+  liviano: [{t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'}, {t:'Filtro de habitáculo'}],
   pesado: [
     {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'},
-    {t:'Correas (inspección visual)'}, {t:'Trampa de agua (frenos a aire)'}, {t:'Engrase general'}, {t:'Frenos'}, {t:'Neumáticos delanteros'}, {t:'Neumáticos traseros'}],
+    {t:'Correas (inspección visual)'}, {t:'Trampa de agua (frenos a aire)'}, {t:'Engrase general'}],
   autoelevador: [
     {t:'Aceite de motor', f:OIL()}, {t:'Filtro de aceite'}, {t:'Filtro de aire'}, {t:'Filtro de combustible'},
-    {t:'Aceite hidráulico', f:OIL('Tipo (ej.: ISO 68)')}, {t:'Filtro hidráulico'}, {t:'Correas (inspección visual)'}, {t:'Cadenas, horquillas y mástil'}, {t:'Neumáticos delanteros'}, {t:'Neumáticos traseros'}]
+    {t:'Aceite hidráulico', f:OIL('Tipo (ej.: ISO 68)')}, {t:'Filtro hidráulico'}, {t:'Correas (inspección visual)'}, {t:'Cadenas, horquillas y mástil'}]
 };
 const SVC_PRESET = [[/motor/i, ['Aceite de motor','Filtro de aceite']], [/freno/i, ['Pastillas de freno','Líquido de frenos','Frenos']], [/distribuci/i, ['Correa de distribución']],
   [/hidr/i, ['Aceite hidráulico','Filtro hidráulico']], [/cadena/i, ['Cadenas, horquillas y mástil']], [/engrase/i, ['Engrase general']]];
@@ -966,7 +980,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 7 dic · otros trabajos</p>
+  <p class="hint">Versión de la app: 7 dic · services</p>
   <section class="card"><h3>Operador de mantenimiento</h3>
    ${isSup() ? '<p class="small muted">Como supervisor ya tenés acceso a todo.</p>' : S.rolesOn === false ? '<p class="small muted">Por ahora todos cargan como operador. Los perfiles (conductor / operador con clave) se activan cuando el supervisor actualice el Code de Google.</p>' : opPin ? `<p>En este celular estás como <b>operador de mantenimiento</b>: cargás preventivos, correctivos y consumibles de todos los equipos.</p><button class="btn sm danger" data-act="op-out">Salir del perfil operador</button>`
      : `<p class="small">Hoy estás como <b>conductor</b>: ves solo los vehículos y autoelevadores (check-lists y fallas).</p><p class="small muted">El operador de mantenimiento entra con su clave para cargar preventivos de planta, tableros y consumibles.</p><div class="field"><label for="p-op">Clave de operador</label><input id="p-op" type="password" autocomplete="off"></div><div class="hint" id="p-operr"></div><button class="btn sm" data-act="op-in">Entrar como operador</button>`}</section>
@@ -1366,6 +1380,18 @@ document.addEventListener('click', ev => {
   if (a === 'reg-svc'){ const p = S.plan.find(x => x.id === id), e = eqById(p.equipo), names = svcItems(e).map(i => i.t), sel = {};
     SVC_PRESET.forEach(([re, ts]) => { if (re.test(p.t)) ts.forEach(t => { if (names.includes(t)) sel[t] = true; }); });
     V.tf = {t:'svc', id, sel, val:{}, otros:'', taller:'', costo:'', lect:String(curReading(e) || ''), fecha:todayYmd()}; F = {fotos:{}}; render(true); return; }
+  if (a === 'add-mant'){ const e = eqById(id); V.tf = {t:'mant', id, lect:String(curReading(e) || ''), fecha:todayYmd()}; F = {fotos:{}}; render(true); const x = document.getElementById('m-txt'); if (x) x.focus(); return; }
+  if (a === 'mant-all'){ V.mantAll = V.mantAll || {}; V.mantAll[id] = !V.mantAll[id]; render(true); return; }
+  if (a === 'save-mant'){ const e = eqById(id), g = k => document.getElementById(k).value.trim(), er = document.getElementById('m-err'); er.className = 'hint bad';
+    const txt = g('m-txt').slice(0, 500), l = Number(g('m-km')), d = g('m-fecha') || todayYmd(), c = g('m-costo') === '' ? NaN : Number(g('m-costo'));
+    if (!txt){ er.textContent = 'Escribí qué se hizo.'; return; }
+    if (!isFinite(l) || l <= 0){ er.textContent = 'Escribí el ' + (e.medidor === 'h' ? 'horómetro' : 'kilometraje') + '.'; return; }
+    if (d > todayYmd()){ er.textContent = 'La fecha no puede ser futura.'; return; }
+    const rec = {equipo:e.id, plan:'', servicio:txt.split('\n')[0].slice(0, 80), at:new Date().toISOString(), fecha:d, lectura:l, taller:g('m-taller').slice(0, 80), trabajos:[{t:'Otro', det:txt}], detalle:txt, by:me};
+    if (isFinite(c)) rec.costo = c; const fotos = (F && F.fotos.mant) || [];
+    er.className = 'hint'; er.textContent = 'Guardando…';
+    db.collection('servicios').add(rec).then(ref => { fotos.forEach(f => queueFoto(f.data, {equipo:e.id, servicio:ref.id, item:'Mantenimiento: ' + rec.servicio, at:rec.at})); V.tf = null; F = null; flash('Mantenimiento guardado en el historial de ' + e.name + '.'); }).catch(err => { er.className = 'hint bad'; er.textContent = writeErr(err); });
+    return; }
   if (a === 'reg-otro'){ const e = eqById(id); V.tf = {t:'svc', id:'otro:' + id, sel:{}, val:{}, otros:'', taller:'', costo:'', lect:String(curReading(e) || ''), fecha:todayYmd()}; F = {fotos:{}}; render(true); return; }
   if (a === 'svc-it'){ const t = b.dataset.t; V.tf.sel[t] = !V.tf.sel[t]; render(true); return; }
   if (a === 'pdf-serv'){ withPdf(() => pdfServ(id)); return; }
