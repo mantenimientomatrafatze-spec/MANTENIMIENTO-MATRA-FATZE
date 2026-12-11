@@ -207,7 +207,7 @@ const isTab = e => e && e.rutina === 'TABLERO ELÉCTRICO';
 const lblIt = (it, c) => ((OPTS[it.e] || []).find(x => x[0] === c) || [])[1] || LBL[c];
 const LBL = {B:'Bien',R:'Regular',M:'Mal',NA:'N/A',V:'Vigente',X:'Vencido',N:'No posee'};
 const GRAV = {alta:'Grave', media:'Importante', baja:'Leve'};
-const gravLbl = c => c.origen && c.origen !== 'reporte' ? (c.grav === 'alta' ? 'Mal · no usar' : 'Regular · precaución') : GRAV[c.grav];
+const gravLbl = c => c.origen && c.origen !== 'reporte' ? (c.grav === 'alta' ? 'Crítico · no operativo' : 'Observado · operativo con precaución') : GRAV[c.grav];
 const TIPOS = ['Mecánica','Eléctrica','Hidráulica','Neumática','Seguridad','Neumáticos','Luces','Otro'];
 const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 
@@ -315,8 +315,8 @@ function eqState(e){
   if (isVeh(e)){ const w = weekChecks(); checkDue = !w.rows.find(r => r.e.id === e.id).done; }
   const color = (fuera || svcBad) ? 'rojo' : (oc.length || over || svc.length || checkDue) ? 'amarillo' : 'verde';
   let head = 'En condiciones';
-  if (fuera) head = 'NO USAR: tiene un ítem en Mal o una falla grave sin reparar';
-  else if (svcBad) head = 'NO USAR: service de seguridad vencido';
+  if (fuera) head = 'NO OPERATIVO · Falla crítica pendiente de reparación';
+  else if (svcBad) head = 'NO OPERATIVO · Service de seguridad vencido';
   else if (over) head = 'Preventivo ' + prevs.filter(p => p.over).map(p => p.f.toLowerCase()).join(' y ') + ' vencido';
   else if (checkDue) head = 'Falta el check-list de esta semana';
   else if (oc.length) head = 'Usar con precaución: ' + oc.length + ' desvío(s) pendiente(s)';
@@ -456,7 +456,7 @@ function renderEquipos(){
   for (const [t, list] of groups()){
     if (!/tableros/.test(t)){ h += `<h2>${esc(t)}</h2>` + eqTiles(list); continue; }
     const open = (V.grp || {})[t], bad = list.filter(e => eqState(e).color === 'rojo').length, pend = list.filter(e => freqs(e).some(f => { const x = prevIn(e, f, monthStart(new Date())); return x.scheduled && !x.done; })).length;
-    h += `<button type="button" class="grp" data-act="grp" data-k="${esc(t)}" aria-expanded="${!!open}"><span><b>${esc(t.replace(' · tableros eléctricos', ''))} · Tableros eléctricos</b><span class="sub">${list.length} tableros${pend ? ' · ' + pend + ' con rutina pendiente' : ''}${bad ? ' · ' + bad + ' NO USAR' : ''}</span></span><span class="chev">${open ? '▾' : '▸'}</span></button>`;
+    h += `<button type="button" class="grp" data-act="grp" data-k="${esc(t)}" aria-expanded="${!!open}"><span><b>${esc(t.replace(' · tableros eléctricos', ''))} · Tableros eléctricos</b><span class="sub">${list.length} tableros${pend ? ' · ' + pend + ' con rutina pendiente' : ''}${bad ? ' · ' + bad + ' NO OPERATIVO' : ''}</span></span><span class="chev">${open ? '▾' : '▸'}</span></button>`;
     if (open) h += `<div class="tgrid">${list.map(e => { const st = eqState(e); return `<button type="button" class="tchip" data-act="open" data-id="${esc(e.id)}" title="${esc(st.head)}"><span class="dot ${st.color}"></span>${esc(e.name.replace(/^TABLERO\s*/, ''))}</button>`; }).join('')}</div>`;
   }
   return h;
@@ -664,7 +664,7 @@ function corCard(c){
     <p class="small muted">${fdt(c.at)} · ${esc(who(c.by))}${c.origen && c.origen !== 'reporte' ? ' · salió del ' + (c.origen === 'checklist' ? 'check-list' : 'preventivo') : ''}</p>
     ${c.desc ? `<p>${esc(c.desc)}</p>` : ''}
     ${galHtml(S.fotos.filter(f => f.correctivo === c.id))}
-    ${c.fuera && st !== 'cerrado' ? `<p class="hint bad">Equipo fuera de servicio hasta cerrar el correctivo.</p>` : ''}
+    ${c.fuera && st !== 'cerrado' ? `<p class="hint bad">Equipo NO OPERATIVO hasta cerrar el correctivo.</p>` : ''}
     ${c.reparado ? `<p class="small"><b>Reparación cargada:</b> ${esc(c.trabajo || '')}${c.repuestos ? ' · Repuestos: ' + esc(c.repuestos) : ''}${c.horas ? ' · ' + esc(c.horas) + ' h' : ''}</p>` : ''}
     ${cl ? `<p class="small"><b>Cerrado</b> el ${fdt(cl.at)} por ${esc(who(cl.by))}: ${esc(cl.trabajo || '')}</p>` : ''}
     <p class="small">Estado: <b>${st === 'cerrado' ? 'Cerrado' : st === 'validar' ? 'Reparado, falta que el supervisor lo cierre' : 'Abierto'}</b></p>
@@ -696,7 +696,7 @@ function renderTablero(){
   h += `<div class="kpis">
     ${V.emp === 'COMUN' ? `<div class="kpi ${tn}"><b>${wk.pct}%</b><span>Check-lists de esta semana (${wk.done} de ${wk.total})</span><div class="prog"><i style="width:${wk.pct}%"></i></div></div>` : `<div class="kpi ${tn}">${alertNum(venc.length)}<span>Preventivos vencidos${V.emp ? ' de ' + V.emp : ''}${venc.length && venc.length <= 3 ? ': ' + esc(venc.map(x => x.e.name + ' (' + x.f.toLowerCase() + ')').join(', ')) : ''}</span></div>`}
     <div class="kpi ${tn}"><b>${oc.length}</b><span>Correctivos abiertos${graves ? ` · <strong class="kv-bad">⚠ ${graves} grave(s)</strong>` : ''}</span>${!V.emp ? splitBar(oc, c => eqById(c.equipo)) : ''}</div>
-    <div class="kpi ${tn}">${alertNum(fuera)}<span>Equipos que no se pueden usar</span>${!V.emp ? splitBar(fueraL, e => e) : ''}</div>
+    <div class="kpi ${tn}">${alertNum(fuera)}<span>Equipos no operativos</span>${!V.emp ? splitBar(fueraL, e => e) : ''}</div>
     <div class="kpi ${tn}"><b>${regsM.length}</b><span>Registros cargados en el mes</span>${!V.emp ? splitBar(regsM, r => eqById(r.equipo)) : ''}</div></div>`;
   const pp = periodProgress(new Date(Math.min(Date.now(), addMonths(ms, 1).getTime() - 1)));
   if (V.emp !== 'COMUN') h += perCard(pp).replace('<section class="card">', `<section class="card ${tn}">`);
@@ -909,7 +909,7 @@ function updateForm(){
   const hs = document.getElementById('h-sum');
   hs.className = g.length ? 'hint bad' : 'hint';
   const rg = d.filter(x => x.grav !== 'alta');
-  hs.textContent = d.length ? `${d.length} ítem(s) con desvío: se abre un correctivo por cada uno y se avisa al supervisor por mail.` + (g.length ? ` En MAL (${g.map(x => x.it.t).join(', ')}): el equipo NO se puede usar${F.motivo === 'viaje' ? ' ni salir de viaje' : ''}.` : '') + (rg.length ? ` En REGULAR (${rg.map(x => x.it.t).join(', ')}): se puede usar con precaución.` : '') : 'Todo bien.';
+  hs.textContent = d.length ? `${d.length} ítem(s) con desvío: se abre un correctivo por cada uno y se avisa al supervisor por mail.` + (g.length ? ` Falla crítica en: ${g.map(x => x.it.t).join(', ')}. El equipo queda NO OPERATIVO${F.motivo === 'viaje' ? ' y no puede salir de viaje' : ''}.` : '') + (rg.length ? ` Observado en: ${rg.map(x => x.it.t).join(', ')}. Operativo con precaución.` : '') : 'Todo bien.';
   btn.disabled = !ok || F.busy || readOnly();
   btn.textContent = F.busy ? 'Guardando…' : ok ? (F.kind === 'prev' ? 'Guardar preventivo' : 'Guardar check-list') : why;
   saveDraft();
@@ -945,7 +945,7 @@ function renderCorForm(){
   <div><h1>Correctivo · ${esc(e.name)}</h1><p class="muted">${esc(who(me))}</p></div>${fechaField()}
   <div class="field"><label>1. ¿Qué tipo de falla?</label><div class="choice">${TIPOS.map(t => `<button type="button" data-act="c-tipo" data-v="${esc(t)}" aria-pressed="${F.tipo === t}">${esc(t)}</button>`).join('')}</div></div>
   <div class="field"><label>2. ¿Qué tan grave es?</label><div class="choice">
-    <button type="button" class="g-alta" data-act="c-grav" data-v="alta" aria-pressed="${F.grav === 'alta'}">Grave<br><span class="small">No usar el equipo</span></button>
+    <button type="button" class="g-alta" data-act="c-grav" data-v="alta" aria-pressed="${F.grav === 'alta'}">Grave<br><span class="small">Equipo no operativo</span></button>
     <button type="button" class="g-media" data-act="c-grav" data-v="media" aria-pressed="${F.grav === 'media'}">Importante<br><span class="small">Revisar en 24 a 48 h</span></button>
     <button type="button" class="g-baja" data-act="c-grav" data-v="baja" aria-pressed="${F.grav === 'baja'}">Leve<br><span class="small">Próximo preventivo</span></button></div></div>
   <div id="c-grave"></div>
@@ -955,7 +955,7 @@ function renderCorForm(){
   ${F.reparado ? `<div class="field"><label for="c-trab">Trabajo realizado</label><textarea id="c-trab">${esc(F.trabajo)}</textarea></div><div class="field"><label for="c-rpu">Repuestos usados</label><input id="c-rpu" type="text" value="${esc(F.repuestos)}"></div><div class="field"><label for="c-hs">Horas de trabajo</label><input id="c-hs" type="number" inputmode="decimal" value="${esc(F.horas)}"></div>` : ''}
   <button class="btn big primary" id="b-send" data-act="send-cor">Guardar correctivo</button><div class="hint" id="h-err" role="alert"></div>`;
 }
-function guardBox(){ const ph = S.cfg.telefono; return `<div class="banner bad"><b>Hay ítems en MAL: no uses el equipo.</b> Señalizalo con tarjeta roja y avisá ahora al supervisor.${ph ? `<div class="phone" style="margin-top:6px">${esc(ph)}</div>` : ''}</div>`; }
+function guardBox(){ const ph = S.cfg.telefono; return `<div class="banner bad"><b>Equipo NO OPERATIVO: falla crítica detectada.</b> No lo uses. Señalizalo con tarjeta roja y avisá ahora al supervisor.${ph ? `<div class="phone" style="margin-top:6px">${esc(ph)}</div>` : ''}</div>`; }
 function updateCor(){
   if (!F || V.screen !== 'cor') return; saveDraft(); const btn = document.getElementById('b-send'); if (!btn) return;
   document.getElementById('c-grave').innerHTML = F.grav === 'alta' ? guardBox() : '';
@@ -980,7 +980,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 7 dic · services</p>
+  <p class="hint">Versión de la app: 10 dic · no operativo</p>
   <section class="card"><h3>Operador de mantenimiento</h3>
    ${isSup() ? '<p class="small muted">Como supervisor ya tenés acceso a todo.</p>' : S.rolesOn === false ? '<p class="small muted">Por ahora todos cargan como operador. Los perfiles (conductor / operador con clave) se activan cuando el supervisor actualice el Code de Google.</p>' : opPin ? `<p>En este celular estás como <b>operador de mantenimiento</b>: cargás preventivos, correctivos y consumibles de todos los equipos.</p><button class="btn sm danger" data-act="op-out">Salir del perfil operador</button>`
      : `<p class="small">Hoy estás como <b>conductor</b>: ves solo los vehículos y autoelevadores (check-lists y fallas).</p><p class="small muted">El operador de mantenimiento entra con su clave para cargar preventivos de planta, tableros y consumibles.</p><div class="field"><label for="p-op">Clave de operador</label><input id="p-op" type="password" autocomplete="off"></div><div class="hint" id="p-operr"></div><button class="btn sm" data-act="op-in">Entrar como operador</button>`}</section>
@@ -1000,7 +1000,7 @@ function renderDone(){
     ${outbox.length ? '<p class="hint">Sin señal: quedó guardado en el celular y se envía solo cuando vuelva la conexión.</p>' : ''}
     ${d.fotos ? `<p>📷 ${d.fotos} foto(s) adjuntada(s).</p>` : ''}
     ${(() => { if (!e || !d.rec || d.rec.tipo !== 'checklist') return ''; const sv = planRows(e).filter(x => x.s.st === 'vencido' || x.s.st === 'proximo'); return sv.length ? `<div class="banner ${sv.some(x => x.s.st === 'vencido') ? 'bad' : ''}" style="text-align:left"><b>Ojo con los services:</b><br>${sv.map(x => esc(svcText(x, e))).join('<br>')}<br><span class="small">El supervisor ya fue avisado por mail.</span></div>` : ''; })()}
-    ${bad ? guardBox() : d.desv ? '<div class="banner"><b>Se puede usar con precaución.</b> Hay ítems en Regular: el supervisor ya fue avisado por mail.</div>' : ''}
+    ${bad ? guardBox() : d.desv ? '<div class="banner"><b>Operativo con precaución.</b> Hay ítems observados: el supervisor ya fue avisado por mail.</div>' : ''}
     ${d.rec && d.rec.tipo === 'preventivo' ? `<p>Avance de preventivos mensuales: <b>${mp.pct}%</b> (${mp.done} de ${mp.total})${mp.finished ? ' · ¡terminados!' : ''}</p>` : ''}</div>
   <button class="btn primary" data-act="${d.kind === 'cor' ? 'pdf-cor' : 'pdf-reg'}" data-id="${esc(d.id)}">Descargar respaldo en PDF</button>
   <button class="btn big" data-act="home">Listo</button>`;
@@ -1177,7 +1177,7 @@ async function pdfCor(id){
   const doc = pdfDoc(), foot = appFoot(c);
   const hd = {t1: 'REGISTRO DE MANTENIMIENTO CORRECTIVO', code: 'Respaldo de la app de Mantenimiento', band: e ? e.name : c.equipo, rev: '', fecha: '', refs: [],
     lines: [[[13, 'Fecha:', fd(c.at)], [62, 'Empresa:', e ? (empOf(e) === 'COMUN' ? 'Vehículo (FATZE y MATRA)' : empOf(e)) : '-'], [124, 'Cargado por:', who(c.by)]],
-      [[13, 'Tipo:', c.tipo || c.item || '-'], [62, 'Gravedad:', GRAV[c.grav] || '-'], [124, 'Fuera de servicio:', c.fuera ? 'Sí' : 'No']]]};
+      [[13, 'Tipo:', c.tipo || c.item || '-'], [62, 'Gravedad:', GRAV[c.grav] || '-'], [124, 'No operativo:', c.fuera ? 'Sí' : 'No']]]};
   let y = frmHeader(doc, hd);
   const rows = [{t: 'Origen', obs: c.origen === 'reporte' ? 'Reporte directo' : c.origen === 'checklist' ? 'Check-list' : 'Preventivo', min: 8}, {t: 'Descripción de la falla', obs: c.desc || '-', min: 14},
     {t: 'Trabajo realizado', obs: (cl && cl.trabajo) || c.trabajo || 'Pendiente', min: 14}, {t: 'Repuestos', obs: (cl && cl.repuestos) || c.repuestos || '-', min: 8}];
