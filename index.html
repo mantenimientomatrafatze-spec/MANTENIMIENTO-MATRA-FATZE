@@ -207,6 +207,15 @@ const isTab = e => e && e.rutina === 'TABLERO ELÉCTRICO';
 const lblIt = (it, c) => ((OPTS[it.e] || []).find(x => x[0] === c) || [])[1] || LBL[c];
 const LBL = {B:'Bien',R:'Regular',M:'Mal',NA:'N/A',V:'Vigente',X:'Vencido',N:'No posee'};
 const GRAV = {alta:'Grave', media:'Importante', baja:'Leve'};
+const GRANK = {baja:1, media:2, alta:3};
+const ACEPT = 'Aceptado sin reparar';
+const isAcept = c => !!(S.cie[c.id] && String(S.cie[c.id].trabajo || '').indexOf(ACEPT) === 0);
+/* Desvío ya informado: mismo equipo e ítem con un correctivo abierto, o aceptado sin reparar, de igual o mayor gravedad. No se abre otro. */
+function corPrevio(eqId, item, grav){ const l = S.cor.filter(c => c.equipo === eqId && c.item === item && c.origen !== 'reporte' && (GRANK[c.grav] || 0) >= (GRANK[grav] || 0)).sort((a, b) => a.at < b.at ? 1 : -1);
+  return l.find(c => corStatus(c) !== 'cerrado') || (l[0] && isAcept(l[0]) ? l[0] : null); }
+/* Check-lists/preventivos posteriores en los que se volvió a marcar el mismo ítem. */
+function repeticiones(c){ const e = eqById(c.equipo); if (!e || !c.item) return []; const it = items(e).find(i => i.t === c.item); if (!it) return [];
+  return S.reg.filter(r => r.equipo === c.equipo && r.at > c.at && r.id !== c.registro && ['R','M','X','N'].includes((r.answers || {})[it.k])).sort((a, b) => a.at < b.at ? -1 : 1); }
 const gravLbl = c => c.origen && c.origen !== 'reporte' ? (c.grav === 'alta' ? (isOp() ? 'Crítico · no operativo' : 'Crítico') : (isOp() ? 'Observado · operativo con precaución' : 'Observado')) : GRAV[c.grav];
 const TIPOS = ['Mecánica','Eléctrica','Hidráulica','Neumática','Seguridad','Neumáticos','Luces','Otro'];
 const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -668,9 +677,11 @@ function corCard(c){
     ${c.fuera && st !== 'cerrado' && isOp() ? `<p class="hint bad">Equipo NO OPERATIVO hasta cerrar el correctivo.</p>` : ''}
     ${c.reparado ? `<p class="small"><b>Reparación cargada:</b> ${esc(c.trabajo || '')}${c.repuestos ? ' · Repuestos: ' + esc(c.repuestos) : ''}${c.horas ? ' · ' + esc(c.horas) + ' h' : ''}</p>` : ''}
     ${cl ? `<p class="small"><b>Cerrado</b> el ${fdt(cl.at)} por ${esc(who(cl.by))}: ${esc(cl.trabajo || '')}</p>` : ''}
-    <p class="small">Estado: <b>${st === 'cerrado' ? 'Cerrado' : st === 'validar' ? 'Reparado, falta que el supervisor lo cierre' : 'Abierto'}</b></p>
+    ${(() => { const rp = repeticiones(c); return rp.length ? `<p class="small"><b>Se volvió a marcar</b> ${rp.length === 1 ? '1 vez' : rp.length + ' veces'}: ${rp.map(r => fd(r.at)).join(', ')}</p>` : ''; })()}
+    <p class="small">Estado: <b>${st === 'cerrado' ? (isAcept(c) ? 'Aceptado sin reparar' : 'Cerrado') : st === 'validar' ? 'Reparado, falta que el supervisor lo cierre' : 'Abierto'}</b></p>
     ${closing ? `<div class="field"><label for="t-trab">Trabajo realizado</label><textarea id="t-trab">${esc(c.trabajo || '')}</textarea><label for="t-rep">Repuestos</label><input id="t-rep" type="text" value="${esc(c.repuestos || '')}"><div class="actions"><button class="btn sm primary" data-act="confirm-close" data-id="${esc(c.id)}">Cerrar y liberar equipo</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></div>`
-      : `<div class="actions"><button class="btn sm" data-act="pdf-cor" data-id="${esc(c.id)}">PDF</button>${isSup() && st !== 'cerrado' ? `<button class="btn sm primary" data-act="close" data-id="${esc(c.id)}">Cerrar y liberar</button>` : ''}${isSup() ? delCtrl('correctivos', c.id) : ''}</div>`}
+      : `<div class="actions"><button class="btn sm" data-act="pdf-cor" data-id="${esc(c.id)}">PDF</button>${isSup() && st !== 'cerrado' ? `<button class="btn sm primary" data-act="close" data-id="${esc(c.id)}">Cerrar y liberar</button>${c.grav !== 'alta' ? `<button class="btn sm" data-act="acept" data-id="${esc(c.id)}">Aceptar sin reparar</button>` : ''}` : ''}${isSup() ? delCtrl('correctivos', c.id) : ''}</div>`}
+    ${V.tf && V.tf.t === 'acept' && V.tf.id === c.id ? `<div class="field"><label for="t-acept">¿Por qué se acepta sin reparar?</label><input id="t-acept" type="text" maxlength="200" placeholder="Ej.: rayón estético, no afecta la seguridad"><span class="hint">Queda en el historial. Si el chofer lo vuelve a marcar igual, no se abre otro correctivo; si lo marca peor (Mal), sí.</span><div class="actions"><button class="btn sm primary" data-act="acept-ok" data-id="${esc(c.id)}">Aceptar sin reparar</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></div>` : ''}
   </article>`;
 }
 const TONE = {FATZE:'fz', MATRA:'mt', COMUN:'cm', '':'all'};
@@ -910,7 +921,8 @@ function updateForm(){
   const hs = document.getElementById('h-sum');
   hs.className = g.length ? 'hint bad' : 'hint';
   const rg = d.filter(x => x.grav !== 'alta');
-  hs.textContent = d.length ? `${d.length} ítem(s) con desvío: se abre un correctivo por cada uno y se avisa al supervisor por mail.` + (!isOp() ? '' : (g.length ? ` Falla crítica en: ${g.map(x => x.it.t).join(', ')}. El equipo queda NO OPERATIVO${F.motivo === 'viaje' ? ' y no puede salir de viaje' : ''}.` : '') + (rg.length ? ` Observado en: ${rg.map(x => x.it.t).join(', ')}. Operativo con precaución.` : '')) : 'Todo bien.';
+  const rep = d.filter(x => corPrevio(F.eq, x.it.t, x.grav)), nue = d.length - rep.length;
+  hs.textContent = d.length ? (nue ? `${nue} ítem(s) con desvío: se abre un correctivo por cada uno y se avisa al supervisor por mail.` : '') + (rep.length ? ` Ya informado antes (no se abre otro correctivo): ${rep.map(x => x.it.t).join(', ')}.` : '') + (!isOp() ? '' : (g.length ? ` Falla crítica en: ${g.map(x => x.it.t).join(', ')}. El equipo queda NO OPERATIVO${F.motivo === 'viaje' ? ' y no puede salir de viaje' : ''}.` : '') + (rg.length ? ` Observado en: ${rg.map(x => x.it.t).join(', ')}. Operativo con precaución.` : '')) : 'Todo bien.';
   btn.disabled = !ok || F.busy || readOnly();
   btn.textContent = F.busy ? 'Guardando…' : ok ? (F.kind === 'prev' ? 'Guardar preventivo' : 'Guardar check-list') : why;
   saveDraft();
@@ -927,12 +939,16 @@ async function sendForm(){
     if (F.kind === 'prev') rec.frecuencia = F.f; else { rec.motivo = F.motivo; if (F.motivo === 'viaje'){ rec.origen = F.origen.trim(); rec.destino = destino; } }
     if (e.medidor) rec.lectura = Number(F.lectura);
     const ref = await db.collection('registros').add(rec);
+    let nuevos = 0;
     for (const x of d){
+      const prev = corPrevio(e.id, x.it.t, x.grav);
+      if (prev){ for (const f of (F.fotos[x.it.k] || [])) queueFoto(f.data, {equipo:e.id, registro:ref.id, correctivo:prev.id, item:x.it.t, at}); continue; }
+      nuevos++;
       const cref = await db.collection('correctivos').add({equipo:e.id, at, cargado, by:me, origen: F.kind === 'prev' ? 'preventivo' : 'checklist', registro:ref.id, item:x.it.t, tipo:x.it.s, grav:x.grav, fuera:x.grav === 'alta',
         desc: `${x.it.s && x.it.s !== 'Rutina' ? x.it.s + ' > ' : ''}${x.it.t}: ${x.it.e === 'NUM' ? (F.val[x.it.k] + (x.it.u ? ' ' + x.it.u : '') + ' (fuera de rango)') : lblIt(x.it, x.v)}${String((F.notas || {})[x.it.k] || '').trim() ? ' — ' + String(F.notas[x.it.k]).trim().replace(/\.$/, '') : ''}${rec.obs ? '. Obs.: ' + rec.obs : ''}`.slice(0, 600), reparado:false});
       for (const f of (F.fotos[x.it.k] || [])) queueFoto(f.data, {equipo:e.id, registro:ref.id, correctivo:cref.id, item:x.it.t, at});
     }
-    if (d.length) queueAviso({registro: ref.id});
+    if (nuevos) queueAviso({registro: ref.id});
     V.done = {fotos: d.reduce((n, x) => n + (F.fotos[x.it.k] || []).length, 0), kind:'reg', id:ref.id, rec:{...rec, id:ref.id}, graves:rec.graves, desv:d.length, viaje:F.motivo === 'viaje'};
     F = null; clearDraft(); V.screen = 'done'; render(true); window.scrollTo({top:0});
   } catch(err){ F.busy = false; updateForm(); const el = document.getElementById('h-err'); if (el){ el.className = 'hint bad'; el.textContent = writeErr(err); } }
@@ -981,7 +997,7 @@ function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 21 dic · conductor</p>
+  <p class="hint">Versión de la app: 21 dic · desvíos repetidos</p>
   <section class="card"><h3>Operador de mantenimiento</h3>
    ${isSup() ? '<p class="small muted">Como supervisor ya tenés acceso a todo.</p>' : S.rolesOn === false ? '<p class="small muted">Por ahora todos cargan como operador. Los perfiles (conductor / operador con clave) se activan cuando el supervisor actualice el Code de Google.</p>' : opPin ? `<p>En este celular estás como <b>operador de mantenimiento</b>: cargás preventivos, correctivos y consumibles de todos los equipos.</p><button class="btn sm danger" data-act="op-out">Salir del perfil operador</button>`
      : `<p class="small">Hoy estás como <b>conductor</b>: ves solo los vehículos y autoelevadores (check-lists y fallas).</p><p class="small muted">El operador de mantenimiento entra con su clave para cargar preventivos de planta, tableros y consumibles.</p><div class="field"><label for="p-op">Clave de operador</label><input id="p-op" type="password" autocomplete="off"></div><div class="hint" id="p-operr"></div><button class="btn sm" data-act="op-in">Entrar como operador</button>`}</section>
@@ -1319,6 +1335,9 @@ document.addEventListener('click', ev => {
   if (a === 'send-cor'){ if (!b.disabled) sendCor(); return; }
   if (a === 'emp'){ V.emp = b.dataset.v; V.hist = ''; render(true); return; }
   if (a === 'month'){ V.month = addMonths(V.month, Number(b.dataset.d)); render(true); return; }
+  if (a === 'acept'){ V.tf = {t:'acept', id}; render(true); const t = document.getElementById('t-acept'); if (t) t.focus(); return; }
+  if (a === 'acept-ok'){ const mot = (document.getElementById('t-acept') || {}).value.trim(); if (!mot){ document.getElementById('t-acept').focus(); return; }
+    db.doc('cierres/' + id).set({at:new Date().toISOString(), by:me, trabajo: ACEPT + ': ' + mot, repuestos:''}).then(() => { V.tf = null; flash('Desvío aceptado sin reparar. Si se vuelve a marcar igual, no se abre otro correctivo.'); }).catch(err => { V.tf = null; flash(writeErr(err), 'bad'); }); return; }
   if (a === 'close'){ V.tf = {t:'close', id}; render(true); const t = document.getElementById('t-trab'); if (t) t.focus(); return; }
   if (a === 'confirm-close'){ const trabajo = document.getElementById('t-trab').value.trim(), repuestos = document.getElementById('t-rep').value.trim(); if (!trabajo){ document.getElementById('t-trab').focus(); return; }
     db.doc('cierres/' + id).set({at:new Date().toISOString(), by:me, trabajo, repuestos}).then(() => { V.tf = null; flash('Correctivo cerrado. El equipo quedó liberado.'); }).catch(err => { V.tf = null; flash(writeErr(err), 'bad'); }); return; }
