@@ -232,7 +232,7 @@ const mondayOf = d => { const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.
 const today0 = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
 
 /* ---------- Estado ---------- */
-const S = {eq:[], plan:[], reg:[], cor:[], cie:{}, serv:[], cfg:{}, fotos:[], stock:[], mov:[], loaded:false, stale:false};
+const S = {eq:[], plan:[], reg:[], cor:[], cie:{}, serv:[], cfg:{}, fotos:[], stock:[], mov:[], sol:[], loaded:false, stale:false};
 const V = {emp:'',tab:'home', screen:'home', eq:null, asOp:false, month:monthStart(new Date()), msg:null, hist:'', tf:null, done:null};
 let F = null;
 let me = null, canEdit = false, canWrite = true, supPin = '', opPin = '', deferredPrompt = null;
@@ -375,8 +375,9 @@ function qrSvg(text){
 const eqUrl = e => APP_URL + '#' + e.id;
 
 /* ---------- Render ---------- */
-function formOpen(){ return V.screen === 'form' || V.screen === 'cor' || V.screen === 'cons' || V.screen === 'perfil' || !!V.tf; }
+function formOpen(){ return V.screen === 'form' || V.screen === 'cor' || V.screen === 'cons' || V.screen === 'perfil' || V.screen === 'sol' || !!V.tf; }
 function render(force){
+  if (V.screen === 'sol' && (!F || F.kind !== 'sol')) initSol();
   if (!force && formOpen()){ pending = true; return; }
   pending = false;
   $role.textContent = (isSup() ? 'Supervisor' : (me || 'Mi perfil')) + ' ▾';
@@ -384,6 +385,7 @@ function render(force){
   const tabs = isSup()
     ? [['home','Resumen'],['eqs','Equipos y QR'],['cor','Correctivos', openCors().length],['hist','Historial'],['svc','Services']]
     : [['home','Inicio'],['eqs', isOp() ? 'Equipos' : 'Vehículos'],['hist','Historial']];
+  if (isOp()) tabs.splice(isSup() ? 3 : 2, 0, ['sol','Solicitudes', solPend().length]);
   if (S.eq.some(isLaser)){ const low = stockList().filter(st => stockState(st).cls === 'bad').length; tabs.push(['stock','Consumibles', low || 0]); }
   if (!tabs.find(t => t[0] === V.tab)) V.tab = 'home';
   $tabs.innerHTML = tabs.map(([k,t,n]) => `<button type="button" data-act="tab" data-k="${k}" aria-pressed="${V.tab === k && V.screen === 'home'}">${t}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
@@ -398,6 +400,8 @@ function render(force){
   if (V.msg) h += `<div class="banner ${V.msg.k||'ok'}" role="status">${esc(V.msg.t)}</div>`;
   if (V.screen === 'perfil') h += renderPerfil();
   else if (V.screen === 'equipo') h += renderEquipo();
+  else if (V.screen === 'sol') h += renderSolForm();
+  else if (V.screen === 'soldone') h += renderSolDone();
   else if (V.screen === 'form') h += renderForm();
   else if (V.screen === 'cor') h += renderCorForm();
   else if (V.screen === 'done') h += renderDone();
@@ -407,11 +411,13 @@ function render(force){
   else if (V.tab === 'cor') h += renderCorrectivos();
   else if (V.tab === 'hist') h += renderHist();
   else if (V.tab === 'svc') h += renderSvc();
-  else h += isSup() ? renderTablero() : renderInicio();
+  else if (V.tab === 'sol') h += renderSolicitudes();
+  else h += isSup() ? renderTablero() : renderInicio() + (S.loaded ? solBtn() : '');
   $main.innerHTML = h;
   saveDraft();
   if (V.screen === 'form') queueMicrotask(updateForm);
   if (V.screen === 'cor') queueMicrotask(updateCor);
+  if (V.screen === 'sol') queueMicrotask(updateSol);
 }
 function progCard(title, p, sub){
   return `<section class="card"><div class="row"><h3>${esc(title)}</h3><b class="mono" style="font-size:26px">${p.pct}%</b></div>
@@ -993,11 +999,68 @@ async function sendCor(){
     F = null; clearDraft(); V.screen = 'done'; render(true); window.scrollTo({top:0});
   } catch(err){ F.busy = false; updateCor(); const el = document.getElementById('h-err'); if (el){ el.className = 'hint bad'; el.textContent = writeErr(err); } }
 }
+/* ---------- Solicitud de mantenimiento / mejora (FZMT-MAN-P-01-F-01): la carga cualquiera, sin clave ---------- */
+const SOL_SECT = ['MATRA','FATZE METALÚRGICA','FATZE PLANTA TELAS','DEPÓSITO','OFICINAS'], SOL_CAUSA = ['Alerta','Falla','Mejora'], SOL_PRIO = ['Alta','Media','Baja'];
+const solAbierta = x => !['Resuelta','No se realiza'].includes(x.estado || 'Pendiente');
+const solPend = () => (S.sol || []).filter(solAbierta);
+const solNombre = () => me || (typeof LS !== 'undefined' ? LS.get('solnombre', '') : '') || '';
+function initSol(){ F = {kind:'sol', fecha:todayYmd(), by:solNombre(), sector:'', equipo:'', causa:'', necesidad:'', prioridad:'', busy:false, err:''}; }
+function startSol(){ initSol(); V.tf = null; V.screen = 'sol'; render(true); window.scrollTo({top:0}); }
+function solFalta(){ const f = []; if (!F.fecha || F.fecha > todayYmd()) f.push('la fecha'); if (F.by.trim().length < 3) f.push('quién lo pide'); if (!F.sector) f.push('el sector'); if (!F.equipo.trim()) f.push('el equipo o instalación'); if (!F.causa) f.push('la causa'); if (!F.necesidad.trim()) f.push('la necesidad'); if (!F.prioridad) f.push('la prioridad'); return f; }
+function updateSol(){ const b = document.getElementById('s-send'); if (!b || !F) return; const fl = solFalta(); b.disabled = !!fl.length || F.busy; b.textContent = F.busy ? 'Enviando…' : fl.length ? 'Falta: ' + fl.join(', ') : 'Enviar solicitud'; }
+const solChoice = (act, list, cur) => `<div class="choice">${list.map(v => `<button type="button" data-act="${act}" data-v="${esc(v)}" aria-pressed="${cur === v}">${esc(v)}</button>`).join('')}</div>`;
+function renderSolForm(){
+  return `<button class="link" data-act="sol-cancel">‹ Volver sin enviar</button>
+  <div><p class="small muted">FZMT-MAN-P-01-F-01 Rev.0 (15/05/26)</p><h1>Solicitud de mantenimiento / mejora</h1><p class="muted">Para comunicar necesidades de mantenimiento o mejora de equipos, herramientas, instalaciones y vehículos.</p></div>
+  <section class="card">
+    <div class="field"><label for="s-fecha">1. Fecha</label><input id="s-fecha" type="date" max="${todayYmd()}" value="${esc(F.fecha)}" style="max-width:220px"></div>
+    <div class="field"><label for="s-by">2. Solicitado por</label><input id="s-by" type="text" maxlength="60" autocomplete="name" value="${esc(F.by)}" placeholder="Nombre y apellido"></div>
+    <div class="field"><label>3. Sector</label>${solChoice('s-sector', SOL_SECT, F.sector)}</div>
+    <div class="field"><label for="s-eq">4. Equipo / instalaciones</label><input id="s-eq" type="text" maxlength="120" value="${esc(F.equipo)}" placeholder="Ej.: puerta del depósito, prensa roja, luces del comedor"></div>
+    <div class="field"><label>5. Causa de la solicitud</label>${solChoice('s-causa', SOL_CAUSA, F.causa)}</div>
+    <div class="field"><label for="s-nec">6. Describa la necesidad</label><textarea id="s-nec" maxlength="1500">${esc(F.necesidad)}</textarea></div>
+    <div class="field"><label>7. Prioridad</label>${solChoice('s-prio', SOL_PRIO, F.prioridad)}</div>
+  </section>
+  ${F.err ? `<p class="hint bad" role="alert">${esc(F.err)}</p>` : ''}
+  <button class="btn big primary" id="s-send" data-act="sol-send">Enviar solicitud</button>`;
+}
+async function sendSol(){
+  if (!F || F.busy || solFalta().length) return; F.busy = true; updateSol();
+  const rec = {at:atFrom(F.fecha), cargado:new Date().toISOString(), by:F.by.trim().replace(/\s+/g, ' '), sector:F.sector, equipo:F.equipo.trim(), causa:F.causa, necesidad:F.necesidad.trim(), prioridad:F.prioridad, estado:'Pendiente'};
+  try { await db.collection('solicitudes').add(rec); if (!me && typeof LS !== 'undefined') LS.set('solnombre', rec.by); F = null; V.done = {sol:rec}; V.screen = 'soldone'; render(true); window.scrollTo({top:0}); }
+  catch(err){ F.busy = false; F.err = writeErr(err); render(true); }
+}
+function renderSolDone(){ const d = (V.done || {}).sol;
+  return `<div class="done"><div class="tick"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></div>
+    <h1>Solicitud enviada</h1><p class="muted">${d ? esc(d.sector) + ' · ' + esc(d.equipo) + ' · prioridad ' + esc(d.prioridad.toLowerCase()) : ''}</p>
+    <p>Mantenimiento ya recibió el aviso por mail.</p>
+    ${typeof outbox !== 'undefined' && outbox.length ? '<p class="hint">Sin señal: quedó guardada en el celular y se envía sola cuando vuelva la conexión.</p>' : ''}
+    <div class="actions" style="justify-content:center"><button class="btn primary" data-act="sol-new">Cargar otra solicitud</button><button class="btn" data-act="sol-cancel">Salir</button></div></div>`;
+}
+const solBtn = () => `<button class="btn" data-act="sol-new" style="width:100%;justify-content:flex-start;gap:10px;text-align:left"><span style="font-size:22px">📝</span><span><b>Solicitud de mantenimiento / mejora</b><br><span class="small muted">Pedí un arreglo o una mejora de cualquier equipo o instalación</span></span></button>`;
+function solCard(x){
+  const st = x.estado || 'Pendiente', ed = V.tf && V.tf.t === 'sol' && V.tf.id === x.id, cl = x.prioridad === 'Alta' ? 'bad' : x.prioridad === 'Media' ? 'warn' : 'ok';
+  const btns = isSup() && solAbierta(x) ? (ed ? `<div class="field"><label for="s-resp">${V.tf.to === 'Resuelta' ? '¿Qué se hizo?' : '¿Por qué no se realiza?'}</label><input id="s-resp" type="text" maxlength="300">${V.tf.err ? `<span class="hint bad">${esc(V.tf.err)}</span>` : ''}<div class="actions"><button class="btn sm primary" data-act="sol-st-ok" data-id="${esc(x.id)}">${V.tf.to === 'Resuelta' ? 'Marcar resuelta' : 'Confirmar'}</button><button class="btn sm" data-act="cancel-tf">Cancelar</button></div></div>`
+    : `<div class="actions">${st === 'Pendiente' ? `<button class="btn sm" data-act="sol-st" data-to="En curso" data-id="${esc(x.id)}">En curso</button>` : ''}<button class="btn sm primary" data-act="sol-st" data-to="Resuelta" data-id="${esc(x.id)}">Resuelta</button><button class="btn sm" data-act="sol-st" data-to="No se realiza" data-id="${esc(x.id)}">No se realiza</button></div>`) : '';
+  return `<article class="card l-${cl}">
+    <div class="row"><b>${esc(x.sector)} · ${esc(x.equipo)}</b><span class="chip ${cl}">${esc(String(x.prioridad || '').toUpperCase())}</span></div>
+    <p class="small muted">${fd(x.at)} · ${esc(x.by)} · ${esc(x.causa)}</p>
+    <p>${esc(x.necesidad)}</p>
+    <p class="small">Estado: <b>${esc(st)}</b>${x.resp ? ' · ' + esc(x.resp) : ''}${x.cierreAt ? ` <span class="muted">(${fd(x.cierreAt)}${x.cierreBy ? ' · ' + esc(x.cierreBy) : ''})</span>` : ''}</p>
+    ${btns}</article>`;
+}
+function renderSolicitudes(){
+  const PR = {Alta:0, Media:1, Baja:2}, todas = V.solAll, l = (S.sol || []).filter(x => todas || solAbierta(x)).sort((a, b) => todas ? (a.at < b.at ? 1 : -1) : ((PR[a.prioridad] ?? 3) - (PR[b.prioridad] ?? 3)) || (a.at < b.at ? -1 : 1));
+  return `<div><h1>Solicitudes</h1><p class="muted">Pedidos de mantenimiento o mejora (FZMT-MAN-P-01-F-01). Los carga cualquiera con el QR, sin clave.</p></div>
+    ${solBtn()}
+    <div class="choice" style="margin:10px 0"><button type="button" data-act="sol-filtro" data-v="" aria-pressed="${!todas}">Sin resolver (${solPend().length})</button><button type="button" data-act="sol-filtro" data-v="1" aria-pressed="${!!todas}">Todas (${(S.sol || []).length})</button></div>
+    ${l.length ? l.map(solCard).join('') : `<div class="empty">${todas ? 'Todavía no hay solicitudes.' : 'No hay solicitudes sin resolver.'}</div>`}`;
+}
 function renderPerfil(){
   return `<div><h1>${me ? 'Mi perfil' : 'Bienvenido'}</h1><p class="muted">${me ? 'Tu nombre aparece en todo lo que cargás.' : 'Antes de empezar, escribí tu nombre. Queda guardado en este celular y aparece en todo lo que cargues.'}</p></div>
   <div class="field"><label for="p-name">Nombre y apellido</label><input id="p-name" type="text" value="${esc(me || '')}" autocomplete="name"><div class="hint" id="p-nerr"></div></div>
   <button class="btn primary" data-act="save-name">Guardar nombre</button>
-  <p class="hint">Versión de la app: 21 dic · desvíos repetidos</p>
+  <p class="hint">Versión de la app: 23 dic · solicitudes</p>
   <section class="card"><h3>Operador de mantenimiento</h3>
    ${isSup() ? '<p class="small muted">Como supervisor ya tenés acceso a todo.</p>' : S.rolesOn === false ? '<p class="small muted">Por ahora todos cargan como operador. Los perfiles (conductor / operador con clave) se activan cuando el supervisor actualice el Code de Google.</p>' : opPin ? `<p>En este celular estás como <b>operador de mantenimiento</b>: cargás preventivos, correctivos y consumibles de todos los equipos.</p><button class="btn sm danger" data-act="op-out">Salir del perfil operador</button>`
      : `<p class="small">Hoy estás como <b>conductor</b>: ves solo los vehículos y autoelevadores (check-lists y fallas).</p><p class="small muted">El operador de mantenimiento entra con su clave para cargar preventivos de planta, tableros y consumibles.</p><div class="field"><label for="p-op">Clave de operador</label><input id="p-op" type="password" autocomplete="off"></div><div class="hint" id="p-operr"></div><button class="btn sm" data-act="op-in">Entrar como operador</button>`}</section>
@@ -1311,6 +1374,14 @@ document.addEventListener('click', ev => {
   if (a === 'install'){ if (deferredPrompt){ deferredPrompt.prompt(); deferredPrompt.userChoice.finally(() => { deferredPrompt = null; render(true); }); } return; }
   if (a === 'toggle-view'){ if (canEdit){ V.asOp = !V.asOp; goHome(); } return; }
   if (a === 'tab'){ V.tab = b.dataset.k; goHome(); return; }
+  if (a === 'sol-new'){ startSol(); try { history.replaceState(null, '', '#solicitud'); } catch(e){} return; }
+  if (a === 'sol-cancel'){ F = null; if (me) goHome(); else { V.screen = 'perfil'; try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} render(true); } return; }
+  if (a === 's-sector' || a === 's-causa' || a === 's-prio'){ if (F && F.kind === 'sol'){ F[{'s-sector':'sector','s-causa':'causa','s-prio':'prioridad'}[a]] = b.dataset.v; render(true); } return; }
+  if (a === 'sol-send'){ sendSol(); return; }
+  if (a === 'sol-filtro'){ V.solAll = !!b.dataset.v; render(true); return; }
+  if (a === 'sol-st'){ const to = b.dataset.to; if (to === 'En curso'){ db.doc('solicitudes/' + id).update({estado:to}).then(() => flash('Solicitud en curso.')).catch(err => flash(writeErr(err), 'bad')); return; } V.tf = {t:'sol', id, to}; render(true); const t = document.getElementById('s-resp'); if (t) t.focus(); return; }
+  if (a === 'sol-st-ok'){ const r = (document.getElementById('s-resp') || {}).value.trim(); if (!r){ V.tf.err = 'Escribilo en pocas palabras.'; render(true); document.getElementById('s-resp').focus(); return; } const to = V.tf.to;
+    db.doc('solicitudes/' + id).update({estado:to, resp:r, cierreAt:new Date().toISOString(), cierreBy:me || 'Supervisor'}).then(() => { V.tf = null; flash(to === 'Resuelta' ? 'Solicitud resuelta.' : 'Solicitud marcada como no se realiza.'); }).catch(err => { V.tf = null; flash(writeErr(err), 'bad'); }); return; }
   if (a === 'home'){ goHome(); return; }
   if (a === 'open'){ openEq(id); return; }
   if (a === 'task'){ const e = eqById(id); if (b.dataset.k === 'check') startForm(e, 'checklist'); else startForm(e, 'prev', b.dataset.f); return; }
@@ -1445,6 +1516,7 @@ document.addEventListener('input', ev => {
   if (t.id === 'f-fecha' && F){ F.fecha = t.value; if (F.kind === 'prev' && !F.fPicked){ const e = eqById(F.eq), fs = freqs(e), ms = monthStart(new Date((F.fecha || todayYmd()) + 'T12:00:00')); const pend = fs.find(x => { const q = prevIn(e, x, ms); return q.scheduled && !q.done; }); if (pend) F.f = pend; } const y = window.scrollY; render(true); window.scrollTo({top:y}); return; }
   if (t.id === 'f-hist'){ V.hist = t.value; render(true); return; }
   if (!F) return;
+  if (F.kind === 'sol'){ const m = {'s-fecha':'fecha','s-by':'by','s-eq':'equipo','s-nec':'necesidad'}; if (m[t.id]){ F[m[t.id]] = t.value; updateSol(); } return; }
   if (t.dataset && t.dataset.nota !== undefined){ F.notas = F.notas || {}; F.notas[t.dataset.nota] = t.value; saveDraft(); return; }
   if (t.id === 'k-otro' || t.id === 'k-cnota'){ F[t.id === 'k-otro' ? 'otro' : 'nota'] = t.value; saveDraft(); const btn = document.getElementById('b-send'); if (btn && t.id === 'k-otro'){ btn.disabled = !consOk(); btn.textContent = consOk() ? 'Guardar cambio (descuenta 1)' : 'Contá el motivo'; } return; }
   if (t.dataset.num){ F.val[t.dataset.num] = t.value; const it = formItems().find(i => i.k === t.dataset.num); const st = numState(it, t.value); const q = t.closest('.q'); q.classList.toggle('m', st === 'M'); updateForm(); return; }
@@ -1452,7 +1524,7 @@ document.addEventListener('input', ev => {
   if (map[t.id]){ F[map[t.id]] = t.value; if (V.screen === 'form') updateForm(); else updateCor(); }
 });
 document.addEventListener('change', ev => { const t = ev.target; if (t.dataset && t.dataset.foto && F){ addFoto(t); return; } if (t.id === 'f-conf' && F){ F.confirm = t.checked; updateForm(); } if (t.id === 'f-hist'){ V.hist = t.value; render(true); } });
-function route(){ const id = decodeURIComponent((location.hash || '').slice(1)).toLowerCase(); if (id && /^[a-z0-9-]+$/.test(id)){ V.screen = 'equipo'; V.eq = id; F = null; } }
+function route(){ const id = decodeURIComponent((location.hash || '').slice(1)).toLowerCase(); if (id === 'solicitud'){ if (!F || F.kind !== 'sol') F = null; V.screen = 'sol'; V.tf = null; return; } if (id && /^[a-z0-9-]+$/.test(id)){ V.screen = 'equipo'; V.eq = id; F = null; } }
 window.addEventListener('hashchange', () => { route(); render(true); });
 route();
 
@@ -1460,14 +1532,14 @@ route();
 const API = (() => { const u = ((window.APP_CONFIG || {}).API_URL || '').trim(); return /^https?:\/\//.test(u) ? u : ''; })();
 const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
 let outbox = LS.get('outbox', []);
-const OPEN = ['registros', 'correctivos', 'movimientos'];
+const OPEN = ['registros', 'correctivos', 'movimientos', 'solicitudes'];
 S.eqAll = [];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 const visibleEq = () => S.eqAll.filter(e => e.activo !== false && (isOp() || isVeh(e))).sort((a,b) => (a.orden||0) - (b.orden||0));
 function applyLocal(col, id, data, merge){
   if (col === 'cierres'){ S.cie[id] = {id, ...data}; return; }
   if (col === 'config'){ S.cfg = {...S.cfg, ...data}; return; }
-  const k = {registros:'reg', correctivos:'cor', servicios:'serv', equipos:'eqAll', plan:'plan', movimientos:'mov', stock:'stock'}[col]; if (!k) return;
+  const k = {registros:'reg', correctivos:'cor', servicios:'serv', equipos:'eqAll', plan:'plan', movimientos:'mov', stock:'stock', solicitudes:'sol'}[col]; if (!k) return;
   const arr = S[k], i = arr.findIndex(x => x.id === id);
   if (i >= 0) arr[i] = merge ? {...arr[i], ...data} : {id, ...data}; else arr.push({id, ...data});
   if (col === 'equipos') S.eq = visibleEq();
@@ -1475,7 +1547,7 @@ function applyLocal(col, id, data, merge){
 function applyData(d){
   S.eqAll = d.equipos || []; S.eq = visibleEq(); S.plan = d.plan || []; S.reg = d.registros || []; S.cor = d.correctivos || [];
   S.cie = {}; (d.cierres || []).forEach(x => S.cie[x.id] = x); S.serv = d.servicios || []; S.cfg = d.config || {};
-  S.fotos = d.fotos || []; S.stock = d.stock || []; S.mov = d.movimientos || [];
+  S.fotos = d.fotos || []; S.stock = d.stock || []; S.mov = d.movimientos || []; S.sol = d.solicitudes || [];
   for (const o of outbox){ if (o.action === 'add') applyLocal(o.col, o.id, o.data); else if (o.action === 'foto') S.fotos.push({id:o.id, ...o.meta, local:'data:image/jpeg;base64,' + o.data}); }
 }
 function saveOutbox(){ try { localStorage.setItem('outbox', JSON.stringify(outbox)); S.noStore = false; } catch(e){ S.noStore = true; } }
@@ -1532,8 +1604,8 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 (function start(){
   me = LS.get('nombre', null); supPin = LS.get('pin', '') || ''; canEdit = !!supPin; opPin = LS.get('oppin', '') || ''; S.rolesOn = LS.get('roleson', false);
   const cached = LS.get('cache', null); if (cached){ applyData(cached); S.loaded = true; }
-  if (me) restoreDraft();
-  if (!me){ V.pendingEq = V.screen === 'equipo' ? V.eq : null; V.screen = 'perfil'; }
+  if (me && V.screen !== 'sol') restoreDraft();
+  if (!me && V.screen !== 'sol'){ V.pendingEq = V.screen === 'equipo' ? V.eq : null; V.screen = 'perfil'; }   // la solicitud se carga sin registrarse
   render(true);
   load().then(flush);
   if (supPin) call({action:'checkPin', pin:supPin}).then(j => { S.pinDebil = !!j.debil; if (!j.sup){ supPin = ''; LS.set('pin', ''); canEdit = false; S.eq = visibleEq(); render(true); } }).catch(() => {});
